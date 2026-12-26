@@ -131,6 +131,7 @@
         <div class="flex flex-col items-end gap-1 shrink-0">
           <div class="flex items-center gap-1.5">
             <span id="hudScore" class="text-xs sm:text-sm font-bold text-amber-300 tracking-wider">00000</span>
+            <button id="btnBgm" class="pointer-auto w-8 h-8 rounded-lg bg-slate-800/80 border border-slate-600/50 text-cyan-300 flex items-center justify-center text-sm hover:bg-slate-700" title="BGM切替">🎵</button>
             <button id="btnMute" class="pointer-auto w-8 h-8 rounded-lg bg-slate-800/80 border border-slate-600/50 text-slate-200 flex items-center justify-center text-sm hover:bg-slate-700" title="音量切替">🔊</button>
             <button id="btnBackMenu" class="pointer-auto px-2.5 h-8 rounded-lg bg-slate-800/80 border border-slate-600/50 text-slate-200 text-xs font-bold hover:bg-slate-700">MENU</button>
           </div>
@@ -248,7 +249,7 @@
       'use strict';
 
       // ============================================================
-      // 1. キャンバス＆レスポンシブレイアウト管理
+      // 1. キャンバス・レスポンシブレイアウト・座標ヘルパー初期化
       // ============================================================
       const canvas = document.getElementById('gameCanvas');
       const ctx = canvas.getContext('2d');
@@ -256,42 +257,58 @@
       const layout = {
         w: window.innerWidth,
         h: window.innerHeight,
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
-        cell: 88,
-        gap: 10,
-        gridSize: 284,
         gx: 0,
-        gy: 0
+        gy: 0,
+        gridSize: 240,
+        cell: 74,
+        gap: 8
       };
 
       function resizeCanvas() {
-        layout.w = window.innerWidth;
-        layout.h = window.innerHeight;
-        layout.dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.floor(layout.w * layout.dpr);
-        canvas.height = Math.floor(layout.h * layout.dpr);
-        canvas.style.width = layout.w + 'px';
-        canvas.style.height = layout.h + 'px';
-        ctx.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const usableW = layout.w - 76;
-        const usableH = layout.h - 230;
-        const maxGrid = Math.max(195, Math.min(usableW, usableH, 340));
-        layout.gap = Math.max(7, Math.round(maxGrid * 0.036));
-        layout.cell = Math.floor((maxGrid - layout.gap * 2) / 3);
-        layout.gridSize = layout.cell * 3 + layout.gap * 2;
-        layout.gx = Math.floor((layout.w - layout.gridSize) / 2);
-        layout.gy = Math.floor((layout.h - layout.gridSize) / 2 + 28);
+        const topMargin = w < 640 ? 116 : 128;
+        const bottomMargin = 42;
+        const availW = Math.max(200, w - 32);
+        const availH = Math.max(200, h - topMargin - bottomMargin);
+        const maxArena = Math.min(availW, availH, 520);
+        const cell = Math.max(46, Math.floor(maxArena / 4.65));
+        const gap = Math.max(6, Math.round(cell * 0.1));
+        const gridSize = cell * 3 + gap * 2;
 
-        if (state && state.player) {
-          const pc = cellCenter(state.player.gx, state.player.gy);
-          state.player.x = pc.x;
-          state.player.y = pc.y;
+        layout.w = w;
+        layout.h = h;
+        layout.cell = cell;
+        layout.gap = gap;
+        layout.gridSize = gridSize;
+        layout.gx = Math.round((w - gridSize) / 2);
+        layout.gy = Math.round(topMargin + (availH - gridSize) / 2);
+
+        // プレイ中のリサイズ時にプレイヤーや待機中の敵の位置を再整列
+        if (typeof state !== 'undefined' && state.mode === 'playing') {
+          if (!state.player.defeated) {
+            const pc = cellCenter(state.player.gx, state.player.gy);
+            state.player.x = pc.x;
+            state.player.y = pc.y;
+          }
           for (const e of state.enemies) {
             if (e.phase === 'idle') {
-              const op = outerPos(e.side, e.slot === 1 ? 2 : 1);
-              e.x = e.tx = op.x;
-              e.y = e.ty = op.y;
+              const op = outerPos(e.side, 1);
+              e.tx = op.x;
+              e.ty = op.y;
+              e.x = op.x;
+              e.y = op.y;
+            } else if (e.phase === 'staggered') {
+              const sc = cellCenter(e.staggerX, e.staggerY);
+              e.x = sc.x;
+              e.y = sc.y;
             }
           }
         }
@@ -305,50 +322,160 @@
       }
 
       function outerPos(side, idx = 1) {
-        const clamped = Math.max(0, Math.min(2, idx));
-        const margin = Math.max(46, layout.cell * 0.62);
+        const clampedIdx = Math.max(0, Math.min(2, idx));
+        const dist = Math.max(38, layout.cell * 0.56);
         if (side === 'top') {
-          const c = cellCenter(clamped, 0);
-          return { x: c.x, y: layout.gy - margin };
+          const c = cellCenter(clampedIdx, 0);
+          return { x: c.x, y: layout.gy - dist };
         }
         if (side === 'bottom') {
-          const c = cellCenter(clamped, 2);
-          return { x: c.x, y: layout.gy + layout.gridSize + margin };
+          const c = cellCenter(clampedIdx, 2);
+          return { x: c.x, y: layout.gy + layout.gridSize + dist };
         }
         if (side === 'left') {
-          const c = cellCenter(0, clamped);
-          return { x: layout.gx - margin, y: c.y };
+          const c = cellCenter(0, clampedIdx);
+          return { x: layout.gx - dist, y: c.y };
         }
-        const c = cellCenter(2, clamped);
-        return { x: layout.gx + layout.gridSize + margin, y: c.y };
+        const c = cellCenter(2, clampedIdx);
+        return { x: layout.gx + layout.gridSize + dist, y: c.y };
       }
 
       function oppositeSide(side) {
-        if (side === 'left') return 'right';
-        if (side === 'right') return 'left';
         if (side === 'top') return 'bottom';
-        return 'top';
+        if (side === 'bottom') return 'top';
+        if (side === 'left') return 'right';
+        return 'left';
       }
 
-      function roundRect(c, x, y, w, h, r) {
-        const rr = Math.min(r, w / 2, h / 2);
-        c.beginPath();
-        c.moveTo(x + rr, y);
-        c.arcTo(x + w, y, x + w, y + h, rr);
-        c.arcTo(x + w, y + h, x, y + h, rr);
-        c.arcTo(x, y + h, x, y, rr);
-        c.arcTo(x, y, x + w, y, rr);
-        c.closePath();
+      function roundRect(context, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.lineTo(x + w - radius, y);
+        context.quadraticCurveTo(x + w, y, x + w, y + radius);
+        context.lineTo(x + w, y + h - radius);
+        context.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        context.lineTo(x + radius, y + h);
+        context.quadraticCurveTo(x, y + h, x, y + h - radius);
+        context.lineTo(x, y + radius);
+        context.quadraticCurveTo(x, y, x + radius, y);
+        context.closePath();
       }
 
       // ============================================================
-      // 2. Web Audio API 効果音エンジン（武器別迫力サウンド＆シュッ移動音）
+      // 2. Web Audio API 効果音＆動的BGMシンセサイザーエンジン
       // ============================================================
+      function midiToFreq(m) {
+        return 440 * Math.pow(2, (m - 69) / 12);
+      }
+
+      // 4種類のオリジナルBGMトラック（16分音符ステップ配列・0は休符）
+      const BGM_TRACKS = {
+        // タイトル画面：クールなサイバー・シンセウェーブ (Am / 116 BPM)
+        title: {
+          bpm: 116,
+          vol: 0.14,
+          bass: [
+            45,0,0,45, 0,0,45,0, 41,0,0,41, 0,0,41,0,
+            43,0,0,43, 0,0,43,0, 40,0,0,40, 0,43,40,0
+          ],
+          arp: [
+            57,60,64,69, 64,60,57,60, 53,57,60,65, 60,57,53,57,
+            55,59,62,67, 62,59,55,59, 52,55,59,64, 59,55,52,55
+          ],
+          lead: [
+            0,0,0,0, 76,0,72,0, 69,0,0,0, 72,0,74,0,
+            76,0,0,0, 79,0,76,0, 74,0,72,0, 71,0,0,0,
+            69,0,72,0, 76,0,81,0, 79,0,76,0, 74,0,72,0,
+            74,0,0,72, 71,0,69,0, 64,0,0,0, 0,0,0,0
+          ],
+          kick:  [1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0],
+          snare: [0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,0],
+          hat:   [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0],
+          leadWave: 'triangle'
+        },
+        // ST1〜3：疾走感あるアーケード・バトルロック (Em / 140 BPM)
+        normal: {
+          bpm: 140,
+          vol: 0.17,
+          bass: [
+            40,40,52,40, 40,40,52,40, 43,43,55,43, 45,45,57,45,
+            48,48,60,48, 47,47,59,47, 45,45,57,45, 47,47,43,42
+          ],
+          arp: [
+            64,67,71,67, 64,67,71,67, 67,71,74,71, 69,72,76,72,
+            60,64,67,64, 59,62,67,62, 69,72,76,72, 71,74,78,74
+          ],
+          lead: [
+            76,0,76,79, 0,76,74,71, 76,0,0,79, 81,0,79,0,
+            76,0,74,71, 74,0,71,67, 71,0,0,0, 0,67,71,74,
+            76,0,76,79, 0,83,81,79, 81,0,0,79, 76,0,74,0,
+            72,0,74,76, 79,0,76,74, 71,0,74,71, 76,0,0,0
+          ],
+          kick:  [1,0,0,0, 1,0,1,0, 1,0,0,0, 1,0,0,1],
+          snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+          hat:   [1,0,1,1, 1,0,1,1, 1,0,1,1, 1,0,1,1],
+          leadWave: 'sawtooth'
+        },
+        // ST4〜7：緊迫感あふれるテクニカル強敵戦 (Dm / 148 BPM)
+        intense: {
+          bpm: 148,
+          vol: 0.17,
+          bass: [
+            38,38,50,38, 38,50,41,43, 46,46,58,46, 45,45,57,45,
+            43,43,55,43, 41,41,53,41, 45,45,57,45, 45,48,46,45
+          ],
+          arp: [
+            62,65,69,74, 69,65,62,65, 58,62,65,70, 69,65,61,65,
+            55,58,62,67, 53,57,60,65, 57,61,64,69, 64,61,57,61
+          ],
+          lead: [
+            74,0,77,74, 72,0,74,0, 77,0,79,81, 0,79,77,74,
+            70,0,74,77, 76,0,73,69, 74,0,0,0, 0,69,72,73,
+            74,0,81,0, 79,0,77,76, 77,0,82,0, 81,0,79,77,
+            76,0,79,76, 73,0,76,79, 81,0,77,74, 74,0,0,0
+          ],
+          kick:  [1,0,0,1, 0,0,1,0, 1,0,1,0, 0,1,0,0],
+          snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+          hat:   [1,1,1,0, 1,1,1,0, 1,1,1,0, 1,1,1,1],
+          leadWave: 'square'
+        },
+        // ST8＆エンドレス高WAVE：壮絶な最終決戦 (F#m / 156 BPM)
+        boss: {
+          bpm: 156,
+          vol: 0.18,
+          bass: [
+            42,42,54,42, 42,54,42,45, 47,47,59,47, 49,49,61,49,
+            50,50,62,50, 49,49,61,49, 47,47,59,47, 49,49,47,45
+          ],
+          arp: [
+            66,69,73,78, 73,69,66,69, 62,66,71,74, 61,65,68,73,
+            62,66,69,74, 61,66,69,73, 59,62,66,71, 61,65,68,73
+          ],
+          lead: [
+            78,0,78,81, 0,80,78,76, 78,0,81,83, 85,0,83,81,
+            80,0,83,80, 78,0,76,73, 78,0,0,0, 73,76,78,81,
+            85,0,85,83, 81,0,80,78, 81,0,83,85, 86,0,85,83,
+            81,0,80,78, 80,0,77,73, 78,0,81,85, 78,0,0,0
+          ],
+          kick:  [1,0,1,0, 0,1,1,0, 1,0,1,0, 0,1,0,1],
+          snare: [0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,1,0],
+          hat:   [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1],
+          leadWave: 'sawtooth'
+        }
+      };
+
       class SoundEngine {
         constructor() {
           this.ctx = null;
           this.muted = false;
+          this.bgmEnabled = true;
           this.noiseBuf = null;
+          this.bgmGain = null;
+          this.currentTrack = null;
+          this.bgmTimer = null;
+          this.stepIdx = 0;
+          this.nextNoteTime = 0;
         }
         init() {
           try {
@@ -361,9 +488,193 @@
               const data = buf.getChannelData(0);
               for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
               this.noiseBuf = buf;
+
+              // BGM専用マスターバス（SEを邪魔しないバランス）
+              this.bgmGain = this.ctx.createGain();
+              this.bgmGain.gain.value = (this.muted || !this.bgmEnabled) ? 0.0001 : 1.0;
+              this.bgmGain.connect(this.ctx.destination);
             }
             if (this.ctx.state === 'suspended') this.ctx.resume();
+            this.updateBgmGain();
           } catch (_) {}
+        }
+        updateBgmGain() {
+          if (!this.ctx || !this.bgmGain) return;
+          try {
+            const target = (this.muted || !this.bgmEnabled) ? 0.0001 : 1.0;
+            this.bgmGain.gain.cancelScheduledValues(this.ctx.currentTime);
+            this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
+          } catch (_) {}
+        }
+        playBgm(trackKey) {
+          if (!BGM_TRACKS[trackKey]) return;
+          if (this.currentTrack === trackKey && this.bgmTimer) {
+            this.updateBgmGain();
+            return;
+          }
+          this.currentTrack = trackKey;
+          if (!this.ctx) return; // 最初のユーザー操作でinit後に自動開始
+          if (this.bgmTimer) clearInterval(this.bgmTimer);
+          this.stepIdx = 0;
+          this.nextNoteTime = this.ctx.currentTime + 0.06;
+          this.updateBgmGain();
+          this.bgmTimer = setInterval(() => this.scheduleBgm(), 25);
+        }
+        stopBgm() {
+          this.currentTrack = null;
+          if (this.bgmTimer) {
+            clearInterval(this.bgmTimer);
+            this.bgmTimer = null;
+          }
+        }
+        resumePendingBgm() {
+          if (this.currentTrack && !this.bgmTimer && this.ctx) {
+            this.stepIdx = 0;
+            this.nextNoteTime = this.ctx.currentTime + 0.06;
+            this.updateBgmGain();
+            this.bgmTimer = setInterval(() => this.scheduleBgm(), 25);
+          }
+        }
+        scheduleBgm() {
+          if (!this.ctx || !this.currentTrack || !this.bgmGain) return;
+          if (this.ctx.state !== 'running') return;
+          const tr = BGM_TRACKS[this.currentTrack];
+          if (!tr) return;
+
+          const now = this.ctx.currentTime;
+          // タブ非アクティブ復帰時の詰まり防止
+          if (this.nextNoteTime < now - 0.25) {
+            this.nextNoteTime = now + 0.05;
+          }
+
+          const stepDur = (60 / tr.bpm) / 4; // 16分音符の長さ
+          while (this.nextNoteTime < now + 0.14) {
+            this.triggerBgmStep(tr, this.stepIdx, this.nextNoteTime, stepDur);
+            this.nextNoteTime += stepDur;
+            this.stepIdx = (this.stepIdx + 1) % 64;
+          }
+        }
+        triggerBgmStep(tr, step, t, stepDur) {
+          if (this.muted || !this.bgmEnabled) return;
+          const v = tr.vol;
+
+          // 1. ベース（ローパスフィルター付きノコギリ波でタイトな重低音）
+          const bassNote = tr.bass[step % tr.bass.length];
+          if (bassNote > 0) {
+            this.bgmSynth(midiToFreq(bassNote), t, stepDur * 0.88, 'sawtooth', v * 0.72, 520);
+          }
+
+          // 2. アルペジオ（軽快な三角波／矩形波バッキング）
+          const arpNote = tr.arp[step % tr.arp.length];
+          if (arpNote > 0) {
+            this.bgmSynth(midiToFreq(arpNote), t, stepDur * 0.62, 'triangle', v * 0.34, 2400);
+          }
+
+          // 3. リードメロディ（デチューン風の存在感あるシンセリード）
+          const leadNote = tr.lead[step % tr.lead.length];
+          if (leadNote > 0) {
+            const f = midiToFreq(leadNote);
+            this.bgmSynth(f, t, stepDur * 1.45, tr.leadWave, v * 0.42, 3200);
+            this.bgmSynth(f * 1.004, t, stepDur * 1.35, 'triangle', v * 0.22, 3600);
+          }
+
+          // 4. ドラム（キック・スネア・ハイハット）
+          const dIdx = step % 16;
+          if (tr.kick[dIdx]) this.bgmKick(t, v * 1.25);
+          if (tr.snare[dIdx]) this.bgmSnare(t, v * 0.78);
+          if (tr.hat[dIdx]) this.bgmHat(t, v * (dIdx % 2 === 0 ? 0.26 : 0.16));
+        }
+        bgmSynth(freq, t, dur, type, vol, cutoff) {
+          try {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, t);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(cutoff, t);
+            filter.frequency.exponentialRampToValueAtTime(Math.max(220, cutoff * 0.45), t + dur);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.linearRampToValueAtTime(vol, t + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+            osc.connect(filter);
+            filter.connect(g);
+            g.connect(this.bgmGain);
+            osc.start(t);
+            osc.stop(t + dur + 0.02);
+          } catch (_) {}
+        }
+        bgmKick(t, vol) {
+          try {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(145, t);
+            osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+            g.gain.setValueAtTime(vol, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+            osc.connect(g);
+            g.connect(this.bgmGain);
+            osc.start(t);
+            osc.stop(t + 0.14);
+          } catch (_) {}
+        }
+        bgmSnare(t, vol) {
+          if (!this.noiseBuf) return;
+          try {
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuf;
+            const flt = this.ctx.createBiquadFilter();
+            flt.type = 'bandpass';
+            flt.frequency.setValueAtTime(1850, t);
+            flt.Q.value = 0.9;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(vol, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+            src.connect(flt);
+            flt.connect(g);
+            g.connect(this.bgmGain);
+            src.start(t);
+            src.stop(t + 0.12);
+          } catch (_) {}
+        }
+        bgmHat(t, vol) {
+          if (!this.noiseBuf) return;
+          try {
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuf;
+            const flt = this.ctx.createBiquadFilter();
+            flt.type = 'highpass';
+            flt.frequency.setValueAtTime(7200, t);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(vol, t);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.038);
+            src.connect(flt);
+            flt.connect(g);
+            g.connect(this.bgmGain);
+            src.start(t);
+            src.stop(t + 0.045);
+          } catch (_) {}
+        }
+        victoryJingle() {
+          const notes = [64, 67, 71, 76, 79, 83];
+          notes.forEach((n, i) => {
+            const f = midiToFreq(n);
+            const delay = i * 0.085;
+            const dur = i === notes.length - 1 ? 0.55 : 0.15;
+            this.tone({ type: 'triangle', f1: f, f2: f, dur, vol: 0.16, delay });
+            this.tone({ type: 'sine', f1: f * 0.5, f2: f * 0.5, dur, vol: 0.09, delay });
+          });
+        }
+        gameoverJingle() {
+          const notes = [64, 62, 60, 57, 55];
+          notes.forEach((n, i) => {
+            const f = midiToFreq(n);
+            const delay = i * 0.16;
+            const dur = i === notes.length - 1 ? 0.65 : 0.22;
+            this.tone({ type: 'sawtooth', f1: f, f2: f * 0.98, dur, vol: 0.11, delay });
+            this.tone({ type: 'triangle', f1: f * 0.5, f2: f * 0.5, dur, vol: 0.12, delay });
+          });
         }
         tone({ type = 'sine', f1 = 440, f2 = 220, dur = 0.15, vol = 0.2, delay = 0 }) {
           if (this.muted || !this.ctx) return;
@@ -1178,6 +1489,17 @@
       // ============================================================
       // 8. ステージ開始＆初期化
       // ============================================================
+      function getTrackForStage(stage, isEndless, wave) {
+        if (isEndless) {
+          if (wave >= 8 || stage.id === 8) return 'boss';
+          if (wave >= 4) return 'intense';
+          return 'normal';
+        }
+        if (stage.id >= 8) return 'boss';
+        if (stage.id >= 4) return 'intense';
+        return 'normal';
+      }
+
       function startEndless() {
         state.isEndless = true;
         state.endlessWave = 1;
@@ -1315,6 +1637,7 @@
           showBanner(`ST ${state.stage.id}  ${state.stage.name} — BATTLE START!`, state.stage.accent, 1.8);
         }
 
+        sfx.playBgm(getTrackForStage(state.stage, state.isEndless, state.endlessWave));
         updateHud();
       }
 
@@ -1453,6 +1776,7 @@
           state.bombs = [];
           state.monsters = [];
           state.solarBlast = null;
+          if (!state.isEndless) sfx.stopBgm();
           // 専用やられモーション（約1.3秒）をしっかり見せてからクリア／次WAVEへ
           scheduleTimeout(() => {
             if (state.mode !== 'playing') return;
@@ -1486,6 +1810,7 @@
 
         if (p.hp <= 0) {
           // プレイヤー専用やられモーション発動！
+          sfx.stopBgm();
           p.defeated = true;
           p.defeatT = p.maxDefeatT;
           p.defeatVx = -p.facing * 230;
@@ -1526,6 +1851,9 @@
       function finishStage(victory) {
         if (state.mode !== 'playing') return;
         clearTimeouts();
+        sfx.stopBgm();
+        if (victory && !state.isEndless) sfx.victoryJingle();
+        else sfx.gameoverJingle();
         state.mode = victory ? 'clear' : 'gameover';
         hudLayer.classList.add('hidden');
 
@@ -4291,16 +4619,38 @@
         document.getElementById('resultOverlay').classList.add('hidden');
         document.getElementById('titleOverlay').classList.remove('hidden');
         buildStageSelect();
+        sfx.playBgm('title');
       }
+
+      // 最初のユーザー操作でAudioContextを解放し、待機中のBGMを開始する
+      function unlockAudioOnce() {
+        sfx.init();
+        if (state.mode === 'title' && !sfx.currentTrack) {
+          sfx.playBgm('title');
+        } else {
+          sfx.resumePendingBgm();
+        }
+      }
+      window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+      window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
       document.getElementById('btnQuickStart').onclick = () => startStage(0);
       document.getElementById('btnEndlessStart').onclick = () => startEndless();
       document.getElementById('btnBackMenu').onclick = openTitle;
       document.getElementById('btnResultMenu').onclick = openTitle;
       document.getElementById('btnResultRetry').onclick = () => state.isEndless ? startEndless() : startStage(state.stageIdx);
+      document.getElementById('btnBgm').onclick = (e) => {
+        sfx.init();
+        sfx.bgmEnabled = !sfx.bgmEnabled;
+        sfx.updateBgmGain();
+        e.currentTarget.textContent = sfx.bgmEnabled ? '🎵' : '✖';
+        e.currentTarget.classList.toggle('text-cyan-300', sfx.bgmEnabled);
+        e.currentTarget.classList.toggle('text-slate-500', !sfx.bgmEnabled);
+      };
       document.getElementById('btnMute').onclick = (e) => {
         sfx.init();
         sfx.muted = !sfx.muted;
+        sfx.updateBgmGain();
         e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊';
       };
 

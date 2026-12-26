@@ -1,0 +1,4333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GRID TACKLE - 3×3 回避＆タックルアクション</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Noto+Sans+JP:wght@700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070b14;
+      color: #f8fafc;
+      font-family: 'Chakra Petch', 'Noto Sans JP', sans-serif;
+      touch-action: none;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .pointer-auto {
+      pointer-events: auto;
+    }
+
+    .glass-panel {
+      background: rgba(10, 16, 30, 0.84);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .game-btn {
+      background: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+    }
+    .game-btn:hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+    .game-btn:active {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    .endless-btn {
+      background: linear-gradient(135deg, #a855f7 0%, #ec4899 55%, #f59e0b 100%);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 6px 22px rgba(236, 72, 153, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+    }
+    .endless-btn:hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+    .endless-btn:active {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    .stage-card {
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .stage-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(56, 189, 248, 0.75);
+      background: rgba(30, 41, 59, 0.92);
+    }
+    .stage-card:active {
+      transform: scale(0.97);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 14px rgba(52, 211, 153, 0.55); }
+      50% { box-shadow: 0 0 28px rgba(52, 211, 153, 0.95); }
+    }
+    .chance-banner {
+      animation: pulseGlow 0.9s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <!-- メインゲーム描画キャンバス -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- プレイ中HUD -->
+  <div id="hudLayer" class="hud-layer hidden p-2.5 sm:p-4">
+    <!-- 上部ステータスバー -->
+    <div class="w-full max-w-2xl mx-auto flex flex-col gap-1.5">
+      <div class="glass-panel rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
+        <!-- ステージ＆ボスHP -->
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="hudStageTag" class="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-400/40 text-rose-300 text-xs font-bold tracking-wider">ST 1</span>
+            <span id="hudBossName" class="text-sm sm:text-base font-black text-white truncate">紅蓮の剣士</span>
+          </div>
+          <div id="hudBossBars" class="mt-1.5 flex flex-col gap-1"></div>
+        </div>
+
+        <!-- スコア・プレイヤーHP・ボタン -->
+        <div class="flex flex-col items-end gap-1 shrink-0">
+          <div class="flex items-center gap-1.5">
+            <span id="hudScore" class="text-xs sm:text-sm font-bold text-amber-300 tracking-wider">00000</span>
+            <button id="btnMute" class="pointer-auto w-8 h-8 rounded-lg bg-slate-800/80 border border-slate-600/50 text-slate-200 flex items-center justify-center text-sm hover:bg-slate-700" title="音量切替">🔊</button>
+            <button id="btnBackMenu" class="pointer-auto px-2.5 h-8 rounded-lg bg-slate-800/80 border border-slate-600/50 text-slate-200 text-xs font-bold hover:bg-slate-700">MENU</button>
+          </div>
+          <div class="flex items-center gap-1" id="hudPlayerHp"></div>
+        </div>
+      </div>
+
+      <!-- 回避ゲージ（ふらつき誘発までの進捗） -->
+      <div class="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-2.5">
+        <span class="text-[11px] sm:text-xs font-bold text-cyan-300 shrink-0 tracking-wider">AVOID → 暴走誘発</span>
+        <div class="flex-1 h-2.5 bg-slate-900/90 rounded-full overflow-hidden border border-slate-700/70">
+          <div id="hudAvoidBar" class="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 transition-all duration-200" style="width:0%"></div>
+        </div>
+        <span id="hudAvoidText" class="text-xs font-black text-white w-10 text-right">0/4</span>
+      </div>
+
+      <!-- アラート／タックルチャンスバナー -->
+      <div id="hudBanner" class="hidden mx-auto px-4 py-1.5 rounded-full text-xs sm:text-sm font-black tracking-wide text-center shadow-lg border"></div>
+    </div>
+
+    <!-- 下部操作ヒント -->
+    <div class="w-full max-w-md mx-auto text-center pb-1">
+      <div class="inline-block px-3 py-1 rounded-full bg-slate-900/65 border border-slate-700/50 text-[11px] text-slate-300">
+        PC: WASD / 矢印キー　・　スマホ: 画面をスワイプして移動＆タックル
+      </div>
+    </div>
+  </div>
+
+  <!-- タイトル＆ステージセレクトオーバーレイ -->
+  <div id="titleOverlay" class="fixed inset-0 z-20 flex items-center justify-center p-3 sm:p-5 overflow-y-auto bg-slate-950/70 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto">
+      <div class="text-center mb-4">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-xs font-bold tracking-widest mb-2">
+          3×3 ARENA DODGE &amp; TACKLE ACTION
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-cyan-300 via-white to-rose-400 bg-clip-text text-transparent drop-shadow">
+          GRID TACKLE
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
+          3×3のマスを駆け抜けて攻撃を回避！敵の<span class="text-amber-300 font-bold">暴走突進</span>を壁に激突させ、<br class="hidden sm:inline" />
+          ふらついた隙に<span class="text-emerald-300 font-bold">渾身のタックル（体当たり）</span>でぶっ飛ばせ！
+        </p>
+      </div>
+
+      <!-- 2×4 ステージセレクト -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-2 px-1">
+          <span class="text-xs font-bold text-slate-300 tracking-wider">STAGE SELECT（全8ステージ）</span>
+          <span id="clearCountBadge" class="text-xs font-bold text-emerald-300">CLEAR: 0 / 8</span>
+        </div>
+        <div id="stageGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+      </div>
+
+      <!-- スタート＆操作ガイド -->
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-700/60">
+        <div class="text-[11px] sm:text-xs text-slate-400 text-center sm:text-left">
+          <div><strong class="text-slate-200">PC:</strong> WASD / 矢印キー移動</div>
+          <div><strong class="text-slate-200">スマホ:</strong> 好きな場所を短くスワイプ</div>
+        </div>
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+          <button id="btnEndlessStart" class="endless-btn px-5 py-2.5 rounded-2xl text-white font-black text-sm tracking-wider flex flex-col items-center justify-center leading-tight">
+            <span>♾️ ENDLESS MODE</span>
+            <span id="endlessBestBadge" class="text-[10px] font-bold text-amber-100/95 mt-0.5">BEST: WAVE 0 / 0</span>
+          </button>
+          <button id="btnQuickStart" class="game-btn px-6 py-3 rounded-2xl text-white font-black text-base tracking-wider">
+            ST 1 から挑戦 ▶
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- リザルトオーバーレイ（クリア／ゲームオーバー／エンドレス結果） -->
+  <div id="resultOverlay" class="fixed inset-0 z-30 hidden flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-6 text-center">
+      <div id="resBadge" class="inline-block px-3 py-1 rounded-full text-xs font-black tracking-widest mb-2 bg-emerald-500/20 border border-emerald-400/50 text-emerald-300">
+        STAGE CLEARED
+      </div>
+      <h2 id="resTitle" class="text-3xl sm:text-4xl font-black text-white tracking-tight">STAGE CLEAR!</h2>
+      <p id="resSub" class="text-xs sm:text-sm text-slate-300 mt-1.5"></p>
+
+      <div id="resNoDamage" class="hidden mt-3 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-300 text-xs sm:text-sm font-black tracking-wide">
+        ✨ NO DAMAGE CLEAR! (+1000)
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 my-5">
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-700/60 p-3">
+          <div class="text-[11px] font-bold text-slate-400 tracking-wider">SCORE</div>
+          <div id="resScore" class="text-2xl font-black text-amber-300 mt-0.5">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-700/60 p-3">
+          <div class="text-[11px] font-bold text-slate-400 tracking-wider">DAMAGE TAKEN</div>
+          <div id="resDmg" class="text-2xl font-black text-rose-300 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <button id="btnResultPrimary" class="game-btn w-full py-3 rounded-2xl text-white font-black text-base tracking-wider">
+          次のステージへ ▶
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnResultRetry" class="py-2.5 rounded-xl bg-slate-800/90 border border-slate-600/60 text-slate-100 font-bold text-sm hover:bg-slate-700">
+            リトライ ↻
+          </button>
+          <button id="btnResultMenu" class="py-2.5 rounded-xl bg-slate-800/90 border border-slate-600/60 text-slate-100 font-bold text-sm hover:bg-slate-700">
+            ステージ選択
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. キャンバス＆レスポンシブレイアウト管理
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const layout = {
+        w: window.innerWidth,
+        h: window.innerHeight,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        cell: 88,
+        gap: 10,
+        gridSize: 284,
+        gx: 0,
+        gy: 0
+      };
+
+      function resizeCanvas() {
+        layout.w = window.innerWidth;
+        layout.h = window.innerHeight;
+        layout.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(layout.w * layout.dpr);
+        canvas.height = Math.floor(layout.h * layout.dpr);
+        canvas.style.width = layout.w + 'px';
+        canvas.style.height = layout.h + 'px';
+        ctx.setTransform(layout.dpr, 0, 0, layout.dpr, 0, 0);
+
+        const usableW = layout.w - 76;
+        const usableH = layout.h - 230;
+        const maxGrid = Math.max(195, Math.min(usableW, usableH, 340));
+        layout.gap = Math.max(7, Math.round(maxGrid * 0.036));
+        layout.cell = Math.floor((maxGrid - layout.gap * 2) / 3);
+        layout.gridSize = layout.cell * 3 + layout.gap * 2;
+        layout.gx = Math.floor((layout.w - layout.gridSize) / 2);
+        layout.gy = Math.floor((layout.h - layout.gridSize) / 2 + 28);
+
+        if (state && state.player) {
+          const pc = cellCenter(state.player.gx, state.player.gy);
+          state.player.x = pc.x;
+          state.player.y = pc.y;
+          for (const e of state.enemies) {
+            if (e.phase === 'idle') {
+              const op = outerPos(e.side, e.slot === 1 ? 2 : 1);
+              e.x = e.tx = op.x;
+              e.y = e.ty = op.y;
+            }
+          }
+        }
+      }
+
+      function cellCenter(gx, gy) {
+        return {
+          x: layout.gx + gx * (layout.cell + layout.gap) + layout.cell / 2,
+          y: layout.gy + gy * (layout.cell + layout.gap) + layout.cell / 2
+        };
+      }
+
+      function outerPos(side, idx = 1) {
+        const clamped = Math.max(0, Math.min(2, idx));
+        const margin = Math.max(46, layout.cell * 0.62);
+        if (side === 'top') {
+          const c = cellCenter(clamped, 0);
+          return { x: c.x, y: layout.gy - margin };
+        }
+        if (side === 'bottom') {
+          const c = cellCenter(clamped, 2);
+          return { x: c.x, y: layout.gy + layout.gridSize + margin };
+        }
+        if (side === 'left') {
+          const c = cellCenter(0, clamped);
+          return { x: layout.gx - margin, y: c.y };
+        }
+        const c = cellCenter(2, clamped);
+        return { x: layout.gx + layout.gridSize + margin, y: c.y };
+      }
+
+      function oppositeSide(side) {
+        if (side === 'left') return 'right';
+        if (side === 'right') return 'left';
+        if (side === 'top') return 'bottom';
+        return 'top';
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + rr, y);
+        c.arcTo(x + w, y, x + w, y + h, rr);
+        c.arcTo(x + w, y + h, x, y + h, rr);
+        c.arcTo(x, y + h, x, y, rr);
+        c.arcTo(x, y, x + w, y, rr);
+        c.closePath();
+      }
+
+      // ============================================================
+      // 2. Web Audio API 効果音エンジン（武器別迫力サウンド＆シュッ移動音）
+      // ============================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.noiseBuf = null;
+        }
+        init() {
+          try {
+            if (!this.ctx) {
+              const AC = window.AudioContext || window.webkitAudioContext;
+              if (!AC) return;
+              this.ctx = new AC();
+              const sr = this.ctx.sampleRate;
+              const buf = this.ctx.createBuffer(1, sr * 1.5, sr);
+              const data = buf.getChannelData(0);
+              for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+              this.noiseBuf = buf;
+            }
+            if (this.ctx.state === 'suspended') this.ctx.resume();
+          } catch (_) {}
+        }
+        tone({ type = 'sine', f1 = 440, f2 = 220, dur = 0.15, vol = 0.2, delay = 0 }) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const t0 = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(Math.max(20, f1), t0);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + Math.max(0.01, dur));
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.linearRampToValueAtTime(vol, t0 + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + dur + 0.02);
+          } catch (_) {}
+        }
+        noise({ dur = 0.15, vol = 0.2, freq = 1500, q = 1.4, delay = 0, freq2 = null }) {
+          if (this.muted || !this.ctx || !this.noiseBuf) return;
+          try {
+            const t0 = this.ctx.currentTime + delay;
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuf;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(freq, t0);
+            if (freq2) filter.frequency.exponentialRampToValueAtTime(freq2, t0 + dur);
+            filter.Q.value = q;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.linearRampToValueAtTime(vol, t0 + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            src.connect(filter);
+            filter.connect(g);
+            g.connect(this.ctx.destination);
+            src.start(t0);
+            src.stop(t0 + dur + 0.02);
+          } catch (_) {}
+        }
+        // キレのある「シュッ！」移動音
+        move() {
+          this.noise({ dur: 0.075, vol: 0.24, freq: 2400, freq2: 5600, q: 2.2 });
+          this.tone({ type: 'sine', f1: 520, f2: 1180, dur: 0.055, vol: 0.06 });
+        }
+        warn() {
+          this.tone({ type: 'triangle', f1: 720, f2: 960, dur: 0.07, vol: 0.08 });
+        }
+        chargeWarn() {
+          this.tone({ type: 'sawtooth', f1: 420, f2: 960, dur: 0.22, vol: 0.15 });
+          this.tone({ type: 'sawtooth', f1: 520, f2: 1180, dur: 0.22, vol: 0.12, delay: 0.18 });
+        }
+        slash(weapon = 'katana') {
+          if (weapon === 'katana' || weapon === 'daggers' || weapon === 'greatsword') {
+            // 剣系：高く鋭い金属鳴り「シャキィィン！」＋キレのある風切り音
+            const isGreat = weapon === 'greatsword';
+            this.noise({ dur: isGreat ? 0.22 : 0.16, vol: 0.28, freq: isGreat ? 3200 : 4200 });
+            this.tone({ type: 'sawtooth', f1: isGreat ? 1950 : 2800, f2: isGreat ? 620 : 1050, dur: isGreat ? 0.2 : 0.14, vol: 0.15 });
+            this.tone({ type: 'triangle', f1: isGreat ? 3100 : 4100, f2: isGreat ? 1400 : 2100, dur: isGreat ? 0.26 : 0.19, vol: 0.14, delay: 0.01 });
+            this.tone({ type: 'sine', f1: isGreat ? 4600 : 5400, f2: isGreat ? 2800 : 3500, dur: isGreat ? 0.22 : 0.17, vol: 0.08, delay: 0.015 });
+            if (isGreat) {
+              this.tone({ type: 'sawtooth', f1: 240, f2: 65, dur: 0.24, vol: 0.22 });
+            }
+          } else if (weapon === 'spear' || weapon === 'halberd') {
+            // 槍・ハルバード：空間を貫く鋭い「シュパァン！」
+            this.noise({ dur: 0.16, vol: 0.26, freq: 3400 });
+            this.tone({ type: 'sawtooth', f1: 1850, f2: 480, dur: 0.16, vol: 0.16 });
+            this.tone({ type: 'triangle', f1: 3400, f2: 1500, dur: 0.15, vol: 0.11, delay: 0.01 });
+          } else if (weapon === 'hammer') {
+            // 重戦士のハンマー：ズシンと響く重撃音
+            this.noise({ dur: 0.24, vol: 0.30, freq: 950 });
+            this.tone({ type: 'sawtooth', f1: 310, f2: 52, dur: 0.26, vol: 0.26 });
+            this.tone({ type: 'triangle', f1: 920, f2: 180, dur: 0.16, vol: 0.14 });
+          } else if (weapon === 'whip') {
+            // 鞭：鋭く弾けるクラック音
+            this.noise({ dur: 0.12, vol: 0.30, freq: 5000 });
+            this.tone({ type: 'sawtooth', f1: 2400, f2: 540, dur: 0.11, vol: 0.15 });
+          } else {
+            // 杖・その他：魔力斬撃
+            this.noise({ dur: 0.16, vol: 0.22, freq: 2800 });
+            this.tone({ type: 'sawtooth', f1: 1400, f2: 320, dur: 0.16, vol: 0.15 });
+            this.tone({ type: 'sine', f1: 2600, f2: 1200, dur: 0.18, vol: 0.10 });
+          }
+        }
+        slam() {
+          this.noise({ dur: 0.36, vol: 0.36, freq: 380 });
+          this.noise({ dur: 0.22, vol: 0.22, freq: 1400, delay: 0.02 });
+          this.tone({ type: 'triangle', f1: 180, f2: 34, dur: 0.36, vol: 0.32 });
+          this.tone({ type: 'sawtooth', f1: 110, f2: 28, dur: 0.32, vol: 0.22 });
+        }
+        wallCrash() {
+          this.noise({ dur: 0.38, vol: 0.36, freq: 620 });
+          this.tone({ type: 'sawtooth', f1: 210, f2: 42, dur: 0.34, vol: 0.28 });
+          this.tone({ type: 'triangle', f1: 1400, f2: 660, dur: 0.22, vol: 0.14, delay: 0.08 });
+        }
+        tackleHit() {
+          this.noise({ dur: 0.34, vol: 0.38, freq: 1600 });
+          this.noise({ dur: 0.18, vol: 0.28, freq: 3600 });
+          this.tone({ type: 'sawtooth', f1: 320, f2: 52, dur: 0.32, vol: 0.32 });
+          this.tone({ type: 'triangle', f1: 880, f2: 1960, dur: 0.22, vol: 0.18, delay: 0.03 });
+          this.tone({ type: 'sine', f1: 2600, f2: 1300, dur: 0.24, vol: 0.12, delay: 0.04 });
+        }
+        ko() {
+          this.tackleHit();
+          this.tone({ type: 'triangle', f1: 523, f2: 1046, dur: 0.26, vol: 0.18, delay: 0.10 });
+          this.tone({ type: 'triangle', f1: 784, f2: 1568, dur: 0.36, vol: 0.18, delay: 0.20 });
+          this.tone({ type: 'sine', f1: 1046, f2: 2093, dur: 0.42, vol: 0.14, delay: 0.28 });
+        }
+        hit() {
+          this.noise({ dur: 0.24, vol: 0.3, freq: 800 });
+          this.tone({ type: 'sawtooth', f1: 190, f2: 52, dur: 0.25, vol: 0.26 });
+        }
+        bombTick() { this.tone({ type: 'square', f1: 1080, f2: 980, dur: 0.045, vol: 0.1 }); }
+        explode() {
+          this.noise({ dur: 0.48, vol: 0.38, freq: 440 });
+          this.noise({ dur: 0.26, vol: 0.24, freq: 1800, delay: 0.02 });
+          this.tone({ type: 'sawtooth', f1: 160, f2: 30, dur: 0.44, vol: 0.32 });
+        }
+        throwZip() {
+          this.noise({ dur: 0.09, vol: 0.16, freq: 3400 });
+          this.tone({ type: 'sawtooth', f1: 1200, f2: 360, dur: 0.11, vol: 0.13 });
+        }
+        monsterHop() { this.tone({ type: 'triangle', f1: 300, f2: 580, dur: 0.09, vol: 0.13 }); }
+        thunder() {
+          this.noise({ dur: 0.30, vol: 0.34, freq: 4600 });
+          this.noise({ dur: 0.36, vol: 0.26, freq: 720, delay: 0.04 });
+          this.tone({ type: 'sawtooth', f1: 1320, f2: 95, dur: 0.28, vol: 0.2 });
+          this.tone({ type: 'square', f1: 2400, f2: 320, dur: 0.14, vol: 0.12 });
+        }
+        pillarDrop() {
+          this.noise({ dur: 0.4, vol: 0.36, freq: 480 });
+          this.tone({ type: 'triangle', f1: 200, f2: 38, dur: 0.36, vol: 0.28 });
+        }
+        solarCharge(dur = 1.05) {
+          this.tone({ type: 'sawtooth', f1: 180, f2: 1280, dur: dur, vol: 0.14 });
+          this.tone({ type: 'sine', f1: 360, f2: 2400, dur: dur, vol: 0.12, delay: 0.05 });
+          this.noise({ dur: dur * 0.9, vol: 0.14, freq: 2400, delay: 0.08 });
+        }
+        solarBlast(dur = 1.35) {
+          this.noise({ dur: dur, vol: 0.38, freq: 920 });
+          this.noise({ dur: dur * 0.96, vol: 0.30, freq: 2900, delay: 0.02 });
+          this.tone({ type: 'sawtooth', f1: 260, f2: 46, dur: dur, vol: 0.30 });
+          this.tone({ type: 'square', f1: 120, f2: 42, dur: dur, vol: 0.20 });
+          this.tone({ type: 'sawtooth', f1: 980, f2: 420, dur: dur * 0.85, vol: 0.12, delay: 0.04 });
+          this.tone({ type: 'triangle', f1: 2200, f2: 780, dur: 0.35, vol: 0.15 });
+        }
+        enrage() {
+          this.noise({ dur: 0.42, vol: 0.32, freq: 1600 });
+          this.tone({ type: 'sawtooth', f1: 160, f2: 720, dur: 0.4, vol: 0.24 });
+        }
+        playerKo() {
+          this.noise({ dur: 0.55, vol: 0.36, freq: 520, freq2: 180 });
+          this.tone({ type: 'sawtooth', f1: 260, f2: 45, dur: 0.52, vol: 0.28 });
+          this.tone({ type: 'triangle', f1: 180, f2: 36, dur: 0.65, vol: 0.24, delay: 0.08 });
+        }
+        waveClear() {
+          this.tone({ type: 'triangle', f1: 523, f2: 659, dur: 0.16, vol: 0.16 });
+          this.tone({ type: 'triangle', f1: 659, f2: 784, dur: 0.16, vol: 0.16, delay: 0.1 });
+          this.tone({ type: 'triangle', f1: 784, f2: 1046, dur: 0.28, vol: 0.18, delay: 0.2 });
+        }
+      }
+      const sfx = new SoundEngine();
+
+      // ============================================================
+      // 3. 全8ステージ定義（難易度・ギミック・ボス見た目）
+      // ============================================================
+      const STAGES = [
+        {
+          id: 1,
+          name: '紅蓮の剣士',
+          tag: '剣技・基本',
+          desc: '高速2連薙ぎ・X字斬り',
+          accent: '#f43f5e',
+          avoidNeed: 4,
+          interval: 0.72,
+          warnDur: 0.72,
+          permDestroyRow0: false,
+          maxTraps: 0,
+          bombRate: 0,
+          monsterRate: 0,
+          pillarCycle: false,
+          enemies: [
+            { name: '紅蓮の剣士', hp: 4, weapon: 'katana', color: '#e11d48', cape: '#881337', hair: '#1e293b', moves: ['doubleSweep', 'dashThrust', 'xSlash', 'twoStageCross'] }
+          ]
+        },
+        {
+          id: 2,
+          name: '爆炎の奇術師',
+          tag: '時限爆弾＆罠',
+          desc: '独立タイマー爆弾・罠設置',
+          accent: '#f97316',
+          avoidNeed: 4,
+          interval: 0.76,
+          warnDur: 0.72,
+          permDestroyRow0: false,
+          maxTraps: 2,
+          bombRate: 3.4,
+          monsterRate: 0,
+          pillarCycle: false,
+          enemies: [
+            { name: '爆炎の奇術師', hp: 4, weapon: 'whip', color: '#ea580c', cape: '#7c2d12', hair: '#fde047', moves: ['doubleSweep', 'multiProjectile', 'boomerang', 'twoStageCross'] }
+          ]
+        },
+        {
+          id: 3,
+          name: '魔獣使い',
+          tag: '盤面移動魔物',
+          desc: '予測付きホップ魔物召喚',
+          accent: '#a855f7',
+          avoidNeed: 4,
+          interval: 0.68,
+          warnDur: 0.68,
+          permDestroyRow0: false,
+          maxTraps: 1,
+          bombRate: 0,
+          monsterRate: 5.5,
+          pillarCycle: false,
+          enemies: [
+            { name: '魔獣使い・ヴァル', hp: 4, weapon: 'halberd', color: '#9333ea', cape: '#581c87', hair: '#f8fafc', moves: ['doubleSweep', 'dashThrust', 'scanWave', 'leapSlam'] }
+          ]
+        },
+        {
+          id: 4,
+          name: '双極の影',
+          tag: '2人波状攻撃',
+          desc: '発狂＆2体同時撃破！',
+          accent: '#d946ef',
+          avoidNeed: 5,
+          interval: 0.72,
+          warnDur: 0.70,
+          permDestroyRow0: false,
+          maxTraps: 0,
+          bombRate: 0,
+          monsterRate: 0,
+          pillarCycle: false,
+          isDuo: true,
+          enemies: [
+            { name: '紅影・カゲロウ', hp: 3, weapon: 'daggers', color: '#e11d48', cape: '#4c0519', hair: '#fca5a5', moves: ['doubleSweep', 'dashThrust', 'xSlash', 'multiProjectile'] },
+            { name: '紫影・シノビ', hp: 3, weapon: 'daggers', color: '#9333ea', cape: '#3b0764', hair: '#e9d5ff', moves: ['doubleSweep', 'boomerang', 'twoStageCross', 'dashThrust'] }
+          ]
+        },
+        {
+          id: 5,
+          name: '破界の重戦士',
+          tag: '開幕6マス戦場',
+          desc: '上段1列永久破壊＋重撃',
+          accent: '#eab308',
+          avoidNeed: 4,
+          interval: 0.64,
+          warnDur: 0.65,
+          permDestroyRow0: true,
+          maxTraps: 1,
+          bombRate: 0,
+          monsterRate: 0,
+          pillarCycle: false,
+          enemies: [
+            { name: '破界の重戦士', hp: 4, weapon: 'hammer', color: '#ca8a04', cape: '#713f12', hair: '#451a03', moves: ['leapSlamBreak', 'doubleSweep', 'dashThrust', 'scanWave'] }
+          ]
+        },
+        {
+          id: 6,
+          name: '太陽の騎士',
+          tag: '隆起岩＆極太レーザー',
+          desc: '岩陰に隠れてレーザー回避',
+          accent: '#fbbf24',
+          avoidNeed: 4,
+          interval: 0.64,
+          warnDur: 0.64,
+          permDestroyRow0: false,
+          maxTraps: 0,
+          bombRate: 0,
+          monsterRate: 0,
+          pillarCycle: true,
+          enemies: [
+            { name: '太陽の騎士・ソラリス', hp: 4, weapon: 'spear', color: '#f59e0b', cape: '#b45309', hair: '#fef08a', moves: ['doubleSweep', 'scanWave', 'dashThrust', 'xSlash'] }
+          ]
+        },
+        {
+          id: 7,
+          name: '雷霆の魔導師',
+          tag: '追尾落雷＆精霊',
+          desc: '連続落雷・市松放電・精霊',
+          accent: '#38bdf8',
+          avoidNeed: 5,
+          interval: 0.60,
+          warnDur: 0.60,
+          permDestroyRow0: false,
+          maxTraps: 1,
+          bombRate: 0,
+          monsterRate: 6.2,
+          pillarCycle: false,
+          enemies: [
+            { name: '雷霆の魔導師', hp: 4, weapon: 'staff', color: '#0284c7', cape: '#0c4a6e', hair: '#e0f2fe', moves: ['trackingLightning', 'checkerboard', 'scanWave', 'twoStageCross'] }
+          ]
+        },
+        {
+          id: 8,
+          name: '覇王インフェルノ',
+          tag: '最終決戦',
+          desc: '岩・破壊・爆弾・レーザー総力戦',
+          accent: '#ef4444',
+          avoidNeed: 5,
+          interval: 0.72,
+          warnDur: 0.68,
+          permDestroyRow0: false,
+          maxTraps: 1,
+          bombRate: 5.4,
+          monsterRate: 9.0,
+          pillarCycle: true,
+          enemies: [
+            { name: '覇王・インフェルノ', hp: 5, weapon: 'greatsword', color: '#dc2626', cape: '#450a0a', hair: '#fde047', moves: ['doubleSweep', 'xSlash', 'leapSlamBreak', 'trackingLightning', 'scanWave', 'checkerboard'] }
+          ]
+        }
+      ];
+
+      // クリア記録保存
+      const STORAGE_KEY = 'grid_tackle_cleared_v3';
+      const ENDLESS_KEY = 'grid_tackle_endless_v1';
+      let clearedStages = new Set();
+      let endlessBest = { wave: 0, score: 0 };
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        if (Array.isArray(saved)) clearedStages = new Set(saved);
+      } catch (_) {}
+      try {
+        const savedE = JSON.parse(localStorage.getItem(ENDLESS_KEY) || '{}');
+        if (savedE && typeof savedE.wave === 'number') {
+          endlessBest = { wave: savedE.wave || 0, score: savedE.score || 0 };
+        }
+      } catch (_) {}
+
+      function saveCleared(stageId) {
+        clearedStages.add(stageId);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify([...clearedStages]));
+        } catch (_) {}
+      }
+
+      function saveEndlessBest(wave, score) {
+        let isNew = false;
+        if (wave > endlessBest.wave || (wave === endlessBest.wave && score > endlessBest.score)) {
+          endlessBest = { wave, score };
+          isNew = true;
+          try {
+            localStorage.setItem(ENDLESS_KEY, JSON.stringify(endlessBest));
+          } catch (_) {}
+        }
+        return isNew;
+      }
+
+      // エンドレスモード用の動的WAVE構成生成
+      function buildEndlessStage(wave) {
+        const order = [0, 1, 2, 5, 3, 4, 6, 7];
+        const baseIdx = wave <= order.length
+          ? order[wave - 1]
+          : Math.floor(Math.random() * STAGES.length);
+        const base = STAGES[baseIdx];
+        const tier = Math.floor((wave - 1) / 4); // 4WAVEごとに少しずつ加速
+        const interval = Math.max(0.46, base.interval - tier * 0.045);
+        const warnDur = Math.max(0.49, base.warnDur - tier * 0.038);
+
+        // 2周目以降は他ステージのギミックを1つだけ複合させる（BFS詰み防止で必ず回避可能）
+        let bombRate = base.bombRate;
+        let monsterRate = base.monsterRate;
+        let pillarCycle = base.pillarCycle;
+        let maxTraps = base.maxTraps;
+        if (wave >= 9) {
+          if (wave % 3 === 0 && bombRate === 0) bombRate = 4.6;
+          if (wave % 3 === 1 && monsterRate === 0) monsterRate = 7.5;
+          if (wave % 3 === 2 && !pillarCycle && !base.permDestroyRow0) pillarCycle = true;
+          maxTraps = Math.max(maxTraps, 1);
+        }
+
+        const enemies = base.enemies.map(e => ({
+          ...e,
+          hp: base.isDuo ? 3 : Math.min(5, Math.max(3, e.hp + (wave >= 12 ? 1 : 0) - (wave <= 2 ? 1 : 0)))
+        }));
+
+        return {
+          ...base,
+          id: wave,
+          name: `W${wave} ${base.name}`,
+          avoidNeed: wave <= 3 ? 4 : 5,
+          interval,
+          warnDur,
+          maxTraps,
+          bombRate,
+          monsterRate,
+          pillarCycle,
+          enemies
+        };
+      }
+
+      // ============================================================
+      // 4. ゲーム状態管理
+      // ============================================================
+      const state = {
+        mode: 'title', // title | playing | clear | gameover
+        isEndless: false,
+        endlessWave: 1,
+        stageIdx: 0,
+        stage: STAGES[0],
+        time: 0,
+        score: 0,
+        damageTaken: 0,
+        hitstopT: 0,
+        shakeT: 0,
+        shakeMag: 0,
+        shakeDx: 0,
+        shakeDy: 0,
+        impactFlashT: 0,
+        impactX: 0,
+        impactY: 0,
+        bannerT: 0,
+        stageEnding: false,
+        timeouts: [],
+
+        player: {
+          gx: 1, gy: 1,
+          x: 0, y: 0,
+          hp: 3, maxHp: 3,
+          invuln: 0,
+          facing: 1,
+          moveLockT: 0,
+          dashAnim: 0,
+          tackleT: 0,
+          maxTackleT: 0.28,
+          tackleDirX: 0,
+          tackleDirY: 0,
+          defeated: false,
+          defeatT: 0,
+          maxDefeatT: 1.25,
+          defeatVx: 0,
+          defeatVy: 0,
+          defeatZ: 0,
+          defeatVz: 0,
+          defeatAngle: 0,
+          defeatBounced: false,
+          scarf: []
+        },
+
+        enemies: [],
+        avoidCount: 0,
+        avoidNeed: 4,
+        chargeActive: false,
+        duoEnraged: false,
+
+        permBroken: new Set(), // "x,y"
+        tempBroken: [], // [{x,y,t,maxT}]
+        traps: [],      // [{x,y,kind:'spike'|'flame',t}]
+        bombs: [],      // [{x,y,t,maxT,cross,lastSec}]
+        monsters: [],   // [{x,y,tx,ty,px,py,spawnT,maxSpawnT,moveT,maxMoveT,nextDir,hopT,life}]
+        pillar: null,   // {x,y,t,maxT,riseT,cracking,laserTriggered}
+        solarBlast: null, // {side,t,maxT,phase,safeCells,pillarX,pillarY}
+
+        warnings: [],      // [{cells,t,maxT,colorType}]
+        slashes: [],       // [{x1,y1,x2,y2,colorCore,colorGlow,t,maxT,width}]
+        lightningBolts: [],// [{x,y,t,maxT}]
+        shockwaves: [],    // [{x,y,color,maxR,t,maxT,width}]
+        particles: [],     // [{x,y,vx,vy,color,size,t,maxT,streak}]
+        floats: [],        // [{x,y,text,color,size,t,maxT}]
+        wallCracks: [],    // [{x,y,t,maxT}]
+
+        bombTimer: 3.0,
+        trapTimer: 4.5,
+        monsterTimer: 3.5,
+        pillarTimer: 3.2
+      };
+
+      function clearTimeouts() {
+        for (const id of state.timeouts) clearTimeout(id);
+        state.timeouts = [];
+      }
+
+      function scheduleTimeout(fn, ms) {
+        const id = setTimeout(() => {
+          const i = state.timeouts.indexOf(id);
+          if (i >= 0) state.timeouts.splice(i, 1);
+          fn();
+        }, ms);
+        state.timeouts.push(id);
+        return id;
+      }
+
+      // ============================================================
+      // 5. 盤面ユーティリティ＆BFS詰み防止アルゴリズム
+      // ============================================================
+      function keyOf(x, y) { return `${x},${y}`; }
+
+      function isInBounds(x, y) { return x >= 0 && x < 3 && y >= 0 && y < 3; }
+
+      function isPermBroken(x, y) { return state.permBroken.has(keyOf(x, y)); }
+
+      function isTempBroken(x, y) { return state.tempBroken.some(b => b.x === x && b.y === y); }
+
+      function isPillarAt(x, y) { return state.pillar && state.pillar.x === x && state.pillar.y === y; }
+
+      function isTrapAt(x, y) { return state.traps.some(t => t.x === x && t.y === y); }
+
+      function isBombAt(x, y) { return state.bombs.some(b => b.x === x && b.y === y); }
+
+      function isMonsterAt(x, y) {
+        return state.monsters.some(m => m.spawnT <= 0 && m.x === x && m.y === y);
+      }
+
+      function isWalkable(x, y) {
+        if (!isInBounds(x, y)) return false;
+        if (isPermBroken(x, y) || isTempBroken(x, y) || isPillarAt(x, y)) return false;
+        return true;
+      }
+
+      function getValidCells() {
+        const res = [];
+        for (let y = 0; y < 3; y++) {
+          for (let x = 0; x < 3; x++) {
+            if (isWalkable(x, y)) res.push({ x, y });
+          }
+        }
+        return res;
+      }
+
+      function getValidLine(isRow, idx) {
+        const res = [];
+        for (let i = 0; i < 3; i++) {
+          const x = isRow ? i : idx;
+          const y = isRow ? idx : i;
+          if (isWalkable(x, y)) res.push({ x, y });
+        }
+        return res;
+      }
+
+      function countActiveBlockers() {
+        return state.tempBroken.length + state.traps.length + (state.pillar ? 1 : 0);
+      }
+
+      function maxAllowedBlockers() {
+        return state.stage.permDestroyRow0 ? 1 : 2;
+      }
+
+      // 障害物追加後も盤面が分断されないかBFS検証
+      function canPlaceBlockerSafely(bx, by) {
+        if (countActiveBlockers() >= maxAllowedBlockers()) return false;
+        if (!isWalkable(bx, by)) return false;
+        if (bx === state.player.gx && by === state.player.gy) return false;
+        if (isTrapAt(bx, by) || isBombAt(bx, by)) return false;
+        if (state.enemies.some(e => e.phase === 'staggered' && e.staggerX === bx && e.staggerY === by)) return false;
+
+        const open = [];
+        for (let y = 0; y < 3; y++) {
+          for (let x = 0; x < 3; x++) {
+            if ((x === bx && y === by) || !isWalkable(x, y) || isTrapAt(x, y)) continue;
+            open.push({ x, y });
+          }
+        }
+        if (open.length < (state.stage.permDestroyRow0 ? 4 : 5)) return false;
+
+        // プレイヤー位置からの連結性チェック
+        const visited = new Set();
+        const q = [{ x: state.player.gx, y: state.player.gy }];
+        visited.add(keyOf(state.player.gx, state.player.gy));
+        while (q.length) {
+          const cur = q.shift();
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = cur.x + dx, ny = cur.y + dy;
+            const k = keyOf(nx, ny);
+            if (!isInBounds(nx, ny) || visited.has(k)) continue;
+            if ((nx === bx && ny === by) || !isWalkable(nx, ny) || isTrapAt(nx, ny)) continue;
+            visited.add(k);
+            q.push({ x: nx, y: ny });
+          }
+        }
+        return visited.size === open.length;
+      }
+
+      // プレイヤーからmaxSteps歩以内で到達可能な安全マスが存在することを保証（詰み防止）
+      function ensureEscapeRoute(proposedCells, warnDur = 0.65) {
+        if (!proposedCells || !proposedCells.length) return [];
+        const maxSteps = warnDur >= 0.62 ? 2 : 1;
+
+        // すでに警告中の脅威＆罠＆魔物を危険セットに入れる
+        const baseDanger = new Set();
+        for (const w of state.warnings) {
+          if (w.t < warnDur + 0.35) {
+            for (const c of w.cells) baseDanger.add(keyOf(c.x, c.y));
+          }
+        }
+        for (const t of state.traps) baseDanger.add(keyOf(t.x, t.y));
+        for (const m of state.monsters) {
+          if (m.spawnT <= 0) baseDanger.add(keyOf(m.x, m.y));
+        }
+        for (const b of state.bombs) {
+          if (b.t < warnDur + 0.5) {
+            for (const c of getBombBlastCells(b)) baseDanger.add(keyOf(c.x, c.y));
+          }
+        }
+
+        // プレイヤー位置からmaxSteps歩以内で到達できる歩行可能マスをBFS探索
+        const dist = new Map();
+        const q = [{ x: state.player.gx, y: state.player.gy, d: 0 }];
+        dist.set(keyOf(state.player.gx, state.player.gy), 0);
+        while (q.length) {
+          const cur = q.shift();
+          if (cur.d >= maxSteps) continue;
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = cur.x + dx, ny = cur.y + dy;
+            const k = keyOf(nx, ny);
+            if (!isWalkable(nx, ny) || dist.has(k)) continue;
+            // 罠や魔物を踏まずに抜けられるか
+            if (isTrapAt(nx, ny) || isMonsterAt(nx, ny)) continue;
+            dist.set(k, cur.d + 1);
+            q.push({ x: nx, y: ny, d: cur.d + 1 });
+          }
+        }
+
+        const reachable = [...dist.keys()];
+        const result = proposedCells.filter(c => isWalkable(c.x, c.y));
+        const minSafeNeeded = state.stage.permDestroyRow0 ? 2 : 1;
+
+        const countSafeReachable = (list) => {
+          const atkSet = new Set(list.map(c => keyOf(c.x, c.y)));
+          let cnt = 0;
+          for (const k of reachable) {
+            if (!baseDanger.has(k) && !atkSet.has(k)) cnt++;
+          }
+          return cnt;
+        };
+
+        while (result.length > 0 && countSafeReachable(result) < minSafeNeeded) {
+          // プレイヤーに近い到達可能マスから優先的に1マス除外して逃げ道を作る
+          let bestIdx = -1;
+          let bestScore = 999;
+          for (let i = 0; i < result.length; i++) {
+            const k = keyOf(result[i].x, result[i].y);
+            if (dist.has(k) && !baseDanger.has(k)) {
+              const d = dist.get(k);
+              // 1歩先を優先的に空けると「避けた感」が最高になる
+              const score = d === 1 ? 0 : d === 2 ? 1 : 2;
+              if (score < bestScore) { bestScore = score; bestIdx = i; }
+            }
+          }
+          if (bestIdx >= 0) {
+            result.splice(bestIdx, 1);
+          } else {
+            break;
+          }
+        }
+        return result;
+      }
+
+      // ============================================================
+      // 6. エフェクト生成ヘルパー
+      // ============================================================
+      function addShake(mag, dur = 0.25, dx = 0, dy = 0) {
+        state.shakeMag = Math.max(state.shakeMag, mag);
+        state.shakeT = Math.max(state.shakeT, dur);
+        state.shakeDx = dx;
+        state.shakeDy = dy;
+      }
+
+      function spawnParticles(x, y, color, count = 12, speed = 220, size = 4, streak = false) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = speed * (0.35 + Math.random() * 0.85);
+          const life = 0.30 + Math.random() * 0.28;
+          state.particles.push({
+            x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            color, size: size * (0.65 + Math.random() * 0.75),
+            t: life, maxT: life, streak
+          });
+        }
+      }
+
+      function spawnShockwave(x, y, color, maxR, dur = 0.32, width = 6) {
+        state.shockwaves.push({ x, y, color, maxR, t: dur, maxT: dur, width });
+      }
+
+      function spawnFloat(x, y, text, color = '#ffffff', size = 18) {
+        state.floats.push({ x, y, text, color, size, t: 0.9, maxT: 0.9 });
+      }
+
+      function addWarning(cells, dur, colorType = 'a') {
+        if (!cells || !cells.length) return;
+        state.warnings.push({ cells: cells.map(c => ({ x: c.x, y: c.y })), t: dur, maxT: dur, colorType });
+      }
+
+      function emitLineSlash(cells, colorCore = '#ffffff', colorGlow = '#f43f5e') {
+        if (!cells.length) return;
+        const sorted = [...cells].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+        const runs = [];
+        let cur = [sorted[0]];
+        for (let i = 1; i < sorted.length; i++) {
+          const prev = cur[cur.length - 1];
+          const next = sorted[i];
+          if (Math.max(Math.abs(next.x - prev.x), Math.abs(next.y - prev.y)) <= 1) {
+            cur.push(next);
+          } else {
+            runs.push(cur);
+            cur = [next];
+          }
+        }
+        runs.push(cur);
+
+        addShake(5.5, 0.12);
+        for (const run of runs) {
+          if (run.length === 1) {
+            const p = cellCenter(run[0].x, run[0].y);
+            const r = layout.cell * 0.44;
+            state.slashes.push({
+              x1: p.x - r, y1: p.y - r, x2: p.x + r, y2: p.y + r,
+              colorCore, colorGlow, t: 0.28, maxT: 0.28, width: layout.cell * 0.48
+            });
+            spawnShockwave(p.x, p.y, colorGlow, layout.cell * 0.75, 0.22, 4);
+          } else {
+            const first = cellCenter(run[0].x, run[0].y);
+            const last = cellCenter(run[run.length - 1].x, run[run.length - 1].y);
+            const dx = last.x - first.x, dy = last.y - first.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const ext = layout.cell * 0.56;
+            state.slashes.push({
+              x1: first.x - (dx / len) * ext,
+              y1: first.y - (dy / len) * ext,
+              x2: last.x + (dx / len) * ext,
+              y2: last.y + (dy / len) * ext,
+              colorCore, colorGlow, t: 0.28, maxT: 0.28, width: layout.cell * 0.54
+            });
+            const midX = (first.x + last.x) / 2, midY = (first.y + last.y) / 2;
+            spawnShockwave(midX, midY, colorGlow, layout.cell * 1.1, 0.24, 5);
+          }
+          for (const c of run) {
+            const p = cellCenter(c.x, c.y);
+            spawnParticles(p.x, p.y, colorGlow, 10, 320, 4.2, true);
+            spawnParticles(p.x, p.y, '#ffffff', 5, 380, 3.2, true);
+          }
+        }
+      }
+
+      // ============================================================
+      // 7. HUD＆バナー制御
+      // ============================================================
+      const hudLayer = document.getElementById('hudLayer');
+      const hudStageTag = document.getElementById('hudStageTag');
+      const hudBossName = document.getElementById('hudBossName');
+      const hudBossBars = document.getElementById('hudBossBars');
+      const hudScore = document.getElementById('hudScore');
+      const hudPlayerHp = document.getElementById('hudPlayerHp');
+      const hudAvoidBar = document.getElementById('hudAvoidBar');
+      const hudAvoidText = document.getElementById('hudAvoidText');
+      const hudBanner = document.getElementById('hudBanner');
+
+      function showBanner(text, color = '#34d399', dur = 2.0, isChance = false) {
+        hudBanner.textContent = text;
+        hudBanner.style.color = color;
+        hudBanner.style.borderColor = color;
+        hudBanner.style.background = 'rgba(7, 13, 28, 0.92)';
+        hudBanner.classList.remove('hidden');
+        hudBanner.classList.toggle('chance-banner', isChance);
+        state.bannerT = dur;
+      }
+
+      function updateHud() {
+        if (state.mode !== 'playing') return;
+        hudStageTag.textContent = state.isEndless ? `WAVE ${state.endlessWave}` : `ST ${state.stage.id}`;
+        hudBossName.textContent = state.stage.name;
+        hudScore.textContent = String(state.score).padStart(5, '0');
+
+        // ボスHPセグメント
+        hudBossBars.innerHTML = '';
+        for (const e of state.enemies) {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-1.5';
+          if (state.enemies.length > 1) {
+            const lbl = document.createElement('span');
+            lbl.className = 'text-[10px] font-bold w-16 truncate';
+            lbl.style.color = e.cfg.color;
+            lbl.textContent = e.cfg.name.split('・')[0];
+            row.appendChild(lbl);
+          }
+          const barWrap = document.createElement('div');
+          barWrap.className = 'flex-1 flex gap-1';
+          for (let i = 0; i < e.maxHp; i++) {
+            const seg = document.createElement('div');
+            seg.className = 'h-2.5 flex-1 rounded-sm transition-all duration-200';
+            if (i < e.hp) {
+              seg.style.background = `linear-gradient(90deg, ${e.cfg.color}, #fb7185)`;
+              seg.style.boxShadow = `0 0 8px ${e.cfg.color}`;
+            } else {
+              seg.style.background = 'rgba(30, 41, 59, 0.9)';
+            }
+            barWrap.appendChild(seg);
+          }
+          row.appendChild(barWrap);
+          hudBossBars.appendChild(row);
+        }
+
+        // プレイヤーHPハート
+        hudPlayerHp.innerHTML = '';
+        for (let i = 0; i < state.player.maxHp; i++) {
+          const s = document.createElement('span');
+          s.className = 'text-sm leading-none';
+          s.textContent = i < state.player.hp ? '❤️' : '🖤';
+          hudPlayerHp.appendChild(s);
+        }
+
+        // 回避進捗ゲージ
+        const hasStagger = state.enemies.some(e => e.phase === 'staggered');
+        const ratio = hasStagger ? 1 : Math.min(1, state.avoidCount / state.avoidNeed);
+        hudAvoidBar.style.width = `${Math.round(ratio * 100)}%`;
+        hudAvoidText.textContent = hasStagger ? 'NOW!' : `${state.avoidCount}/${state.avoidNeed}`;
+      }
+
+      // ============================================================
+      // 8. ステージ開始＆初期化
+      // ============================================================
+      function startEndless() {
+        state.isEndless = true;
+        state.endlessWave = 1;
+        state.score = 0;
+        state.damageTaken = 0;
+        startStage(0, buildEndlessStage(1), false);
+      }
+
+      function startNextEndlessWave() {
+        if (state.mode !== 'playing' || !state.isEndless) return;
+        state.endlessWave++;
+        const nextStage = buildEndlessStage(state.endlessWave);
+        startStage(0, nextStage, true);
+      }
+
+      function startStage(stageIdx, customStage = null, carryProgress = false) {
+        sfx.init();
+        clearTimeouts();
+        if (!customStage) {
+          state.isEndless = false;
+          state.endlessWave = 1;
+        }
+        state.stageIdx = stageIdx;
+        state.stage = customStage || STAGES[stageIdx];
+        state.mode = 'playing';
+        state.stageEnding = false;
+        if (!carryProgress) {
+          state.score = 0;
+          state.damageTaken = 0;
+        }
+        state.hitstopT = 0;
+        state.shakeT = 0;
+        state.impactFlashT = 0;
+        state.bannerT = 0;
+
+        state.avoidCount = 0;
+        state.avoidNeed = state.stage.avoidNeed;
+        state.chargeActive = false;
+        state.duoEnraged = false;
+
+        state.permBroken = new Set();
+        state.tempBroken = [];
+        state.traps = [];
+        state.bombs = [];
+        state.monsters = [];
+        state.pillar = null;
+        state.solarBlast = null;
+        state.warnings = [];
+        state.slashes = [];
+        state.lightningBolts = [];
+        state.shockwaves = [];
+        state.particles = [];
+        state.floats = [];
+        state.wallCracks = [];
+
+        // プレイヤー初期化
+        const startGy = state.stage.permDestroyRow0 ? 2 : 1;
+        state.player.gx = 1;
+        state.player.gy = startGy;
+        const pc = cellCenter(1, startGy);
+        state.player.x = pc.x;
+        state.player.y = pc.y;
+        state.player.maxHp = 3;
+        state.player.hp = carryProgress ? Math.min(state.player.maxHp, state.player.hp + 1) : 3;
+        state.player.invuln = carryProgress ? 1.0 : 0;
+        state.player.moveLockT = 0;
+        state.player.dashAnim = 0;
+        state.player.tackleT = 0;
+        state.player.tackleDirX = 0;
+        state.player.tackleDirY = 0;
+        state.player.defeated = false;
+        state.player.defeatT = 0;
+        state.player.defeatZ = 0;
+        state.player.defeatAngle = 0;
+        state.player.defeatBounced = false;
+        state.player.scarf = Array.from({ length: 6 }, () => ({ x: pc.x, y: pc.y }));
+
+        // 敵初期化
+        state.enemies = state.stage.enemies.map((cfg, idx) => {
+          const side = idx === 0 ? 'top' : 'right';
+          const op = outerPos(side, 1);
+          return {
+            slot: idx,
+            cfg,
+            hp: cfg.hp,
+            maxHp: cfg.hp,
+            alive: true,
+            side,
+            x: op.x, y: op.y, tx: op.x, ty: op.y, z: 0,
+            facing: side === 'right' ? -1 : 1,
+            phase: 'idle', // idle | attacking | berserk | staggered | knockback | reenter | defeat | dead
+            pose: 'idle',
+            cooldown: 1.0 + idx * 0.65,
+            atk: null,
+            staggerX: 1, staggerY: 1, staggerT: 0, maxStaggerT: 5.2,
+            kbVx: 0, kbVy: 0, kbSpin: 0, kbAngle: 0, kbT: 0, kbSide: side,
+            reenterStart: null, reenterDest: null, reenterT: 0, maxReenterT: 0.48,
+            defeatT: 0, maxDefeatT: 1.05, defeatVx: 0, defeatVy: 0, defeatZ: 0, defeatVz: 0, defeatBounced: false,
+            hitPlayerThisAtk: false
+          };
+        });
+
+        state.bombTimer = 2.6;
+        state.trapTimer = 3.2;
+        state.monsterTimer = 2.6;
+        state.pillarTimer = 2.5;
+
+        document.getElementById('titleOverlay').classList.add('hidden');
+        document.getElementById('resultOverlay').classList.add('hidden');
+        hudLayer.classList.remove('hidden');
+        hudBanner.classList.add('hidden');
+
+        // ST5（またはエンドレスの開幕破壊WAVE）：上段1列3マスを永久破壊して6マス戦場にする
+        if (state.stage.permDestroyRow0) {
+          showBanner(
+            state.isEndless ? `WAVE ${state.endlessWave}: 開幕上段粉砕！ 6マスで生き残れ！` : '開幕：上段1列を粉砕！ 6マスで生き残れ！',
+            '#fbbf24', 2.4
+          );
+          scheduleTimeout(() => {
+            if (state.mode !== 'playing') return;
+            sfx.slam();
+            addShake(20, 0.45);
+            for (let x = 0; x < 3; x++) {
+              state.permBroken.add(keyOf(x, 0));
+              const c = cellCenter(x, 0);
+              spawnShockwave(c.x, c.y, '#fbbf24', layout.cell * 1.2, 0.38, 7);
+              spawnParticles(c.x, c.y, '#a8a29e', 18, 300, 5.5, true);
+              spawnParticles(c.x, c.y, '#f97316', 10, 260, 4.5, true);
+            }
+          }, 380);
+        } else if (state.isEndless) {
+          const healTxt = carryProgress ? ' (HP+1回復!)' : '';
+          showBanner(`♾️ WAVE ${state.endlessWave}  ${state.stage.name}${healTxt}`, state.stage.accent, 2.0);
+        } else {
+          showBanner(`ST ${state.stage.id}  ${state.stage.name} — BATTLE START!`, state.stage.accent, 1.8);
+        }
+
+        updateHud();
+      }
+
+      // ============================================================
+      // 9. プレイヤー移動・タックル・ダメージ処理
+      // ============================================================
+      function tryMove(dx, dy) {
+        if (state.mode !== 'playing' || state.player.defeated || state.stageEnding) return;
+        const p = state.player;
+        if (p.moveLockT > 0) return;
+
+        const nx = p.gx + dx;
+        const ny = p.gy + dy;
+        if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
+
+        // ふらつき中の敵への体当たり（タックル）チェック
+        const staggeredTarget = state.enemies.find(e => e.alive && e.phase === 'staggered' && e.staggerX === nx && e.staggerY === ny);
+        if (staggeredTarget) {
+          executeTackle(staggeredTarget, dx, dy);
+          p.moveLockT = 0.14;
+          return;
+        }
+
+        if (!isWalkable(nx, ny)) {
+          // 壁・破壊マス・岩石には進めない（軽いフィードバック）
+          addShake(2.5, 0.06, dx * 3, dy * 3);
+          return;
+        }
+
+        p.gx = nx;
+        p.gy = ny;
+        p.moveLockT = 0.12; // スマホ1スワイプ2マス移動防止の極小ロックアウト
+        p.dashAnim = 0.12;
+        sfx.move();
+
+        // 移動先が罠や魔物だった場合の被弾チェック
+        if (isTrapAt(nx, ny) || isMonsterAt(nx, ny)) {
+          damagePlayer();
+        }
+      }
+
+      function executeTackle(target, dx, dy) {
+        const p = state.player;
+        const dest = cellCenter(target.staggerX, target.staggerY);
+
+        // 同時にふらついている敵（ST4 2体同時スタン）も全員吹っ飛ばす！
+        const targets = state.enemies.filter(e => e.alive && e.phase === 'staggered');
+        const isDoubleFinish = targets.length >= 2;
+
+        // 上下左右すべての方向に対応したタックルモーションを発動
+        p.tackleT = p.maxTackleT;
+        p.tackleDirX = dx;
+        p.tackleDirY = dy;
+        p.dashAnim = 0.24;
+        if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
+
+        state.hitstopT = isDoubleFinish ? 0.34 : 0.27;
+        state.impactFlashT = 0.16;
+        state.impactX = dest.x;
+        state.impactY = dest.y;
+        addShake(isDoubleFinish ? 28 : 22, 0.42, dx * 12, dy * 12);
+
+        spawnShockwave(dest.x, dest.y, '#ffffff', layout.cell * 2.8, 0.36, 12);
+        spawnShockwave(dest.x, dest.y, '#34d399', layout.cell * 2.3, 0.44, 8);
+        spawnShockwave(dest.x, dest.y, '#fde047', layout.cell * 1.6, 0.30, 7);
+        spawnParticles(dest.x, dest.y, '#fde047', 38, 540, 6, true);
+        spawnParticles(dest.x, dest.y, '#34d399', 28, 460, 5, true);
+        spawnParticles(dest.x, dest.y, '#ffffff', 24, 620, 4.5, true);
+
+        let anyKo = false;
+        for (const e of targets) {
+          e.hp = Math.max(0, e.hp - 1);
+          const c = cellCenter(e.staggerX, e.staggerY);
+          // プレイヤーのタックル入力方向へ真っ直ぐ吹き飛ばす（2体同時時は少し左右/上下に散らす）
+          let kbDirX = dx;
+          let kbDirY = dy;
+          if (e !== target) {
+            if (dx !== 0) kbDirY = e.staggerY >= target.staggerY ? 0.32 : -0.32;
+            else kbDirX = e.staggerX >= target.staggerX ? 0.32 : -0.32;
+          }
+          const len = Math.hypot(kbDirX, kbDirY) || 1;
+          const nx = kbDirX / len;
+          const ny = kbDirY / len;
+
+          // 飛んでいった方向の辺を記録（復帰時は必ずその方向から戻ってくる！）
+          const kbSide = Math.abs(nx) >= Math.abs(ny)
+            ? (nx >= 0 ? 'right' : 'left')
+            : (ny >= 0 ? 'bottom' : 'top');
+
+          e.phase = 'knockback';
+          e.kbSide = kbSide;
+          e.kbAngle = 0;
+          e.kbSpin = (nx !== 0 ? (nx > 0 ? 1 : -1) : (ny > 0 ? 1 : -1)) * 18;
+
+          if (e.hp <= 0) {
+            // 撃破時：画面外に消え切らず外周でバウンド＆専用やられモーションへ！
+            anyKo = true;
+            e.kbVx = nx * 560;
+            e.kbVy = ny * 560;
+            e.kbT = 0.28;
+          } else {
+            // 通常ヒット：勢いよく画面外まで吹き飛ばす
+            e.kbVx = nx * 1050;
+            e.kbVy = ny * 1050;
+            e.kbT = 0.46;
+          }
+
+          if (e !== target) {
+            spawnShockwave(c.x, c.y, '#fde047', layout.cell * 2.2, 0.38, 9);
+            spawnParticles(c.x, c.y, '#e879f9', 28, 480, 5.5, true);
+          }
+        }
+
+        state.score += isDoubleFinish ? 1200 : 500;
+        state.avoidCount = 0;
+        state.chargeActive = false;
+
+        if (isDoubleFinish) {
+          sfx.ko();
+          spawnFloat(dest.x, dest.y - 36, 'DOUBLE FINISH!!', '#fde047', 28);
+          showBanner('DOUBLE FINISH!! 2体同時ぶっ飛ばし！', '#fde047', 2.0);
+        } else if (anyKo) {
+          sfx.ko();
+          spawnFloat(dest.x, dest.y - 34, 'FINISH K.O.!!', '#fde047', 28);
+        } else {
+          sfx.tackleHit();
+          spawnFloat(dest.x, dest.y - 32, 'SMASH TACKLE!!', '#34d399', 25);
+          showBanner('NICE TACKLE!! 敵を枠外へ吹っ飛ばした！', '#34d399', 1.4);
+        }
+
+        // 撃破チェック＆ST4片方撃破時の発狂チェック
+        const stillAlive = state.enemies.filter(e => e.hp > 0);
+        if (stillAlive.length === 0) {
+          state.stageEnding = true;
+          state.warnings = [];
+          state.bombs = [];
+          state.monsters = [];
+          state.solarBlast = null;
+          // 専用やられモーション（約1.3秒）をしっかり見せてからクリア／次WAVEへ
+          scheduleTimeout(() => {
+            if (state.mode !== 'playing') return;
+            if (state.isEndless) {
+              sfx.waveClear();
+              state.score += 500 + state.endlessWave * 150;
+              updateHud();
+              showBanner(`WAVE ${state.endlessWave} CLEAR! 次の強敵が迫る...`, '#34d399', 1.2);
+              scheduleTimeout(() => startNextEndlessWave(), 750);
+            } else {
+              finishStage(true);
+            }
+          }, 1250);
+        } else if (state.stage.isDuo && stillAlive.length === 1 && !state.duoEnraged) {
+          state.duoEnraged = true;
+          sfx.enrage();
+          showBanner(`${stillAlive[0].cfg.name} が発狂覚醒！ 影の追撃に注意！`, '#e879f9', 2.6);
+        }
+
+        updateHud();
+      }
+
+      function damagePlayer() {
+        const p = state.player;
+        if (p.invuln > 0 || p.defeated || state.stageEnding || state.mode !== 'playing') return;
+        p.hp = Math.max(0, p.hp - 1);
+        state.damageTaken++;
+        p.invuln = 1.25;
+        addShake(15, 0.28);
+        spawnParticles(p.x, p.y, '#fb7185', 22, 340, 5, true);
+
+        if (p.hp <= 0) {
+          // プレイヤー専用やられモーション発動！
+          p.defeated = true;
+          p.defeatT = p.maxDefeatT;
+          p.defeatVx = -p.facing * 230;
+          p.defeatVy = 45;
+          p.defeatZ = 0;
+          p.defeatVz = 280;
+          p.defeatAngle = 0;
+          p.defeatBounced = false;
+          state.stageEnding = true;
+          state.hitstopT = 0.22;
+          state.warnings = [];
+          state.solarBlast = null;
+          sfx.playerKo();
+          addShake(24, 0.48);
+          spawnShockwave(p.x, p.y, '#fb7185', layout.cell * 2.1, 0.42, 8);
+          spawnParticles(p.x, p.y, '#38bdf8', 24, 360, 5, true);
+          spawnFloat(p.x, p.y - 30, 'DOWN...', '#fb7185', 28);
+          showBanner('体力が尽きた...！', '#fb7185', 1.4);
+          scheduleTimeout(() => finishStage(false), 1250);
+        } else {
+          sfx.hit();
+          spawnFloat(p.x, p.y - 26, 'DAMAGE!', '#fb7185', 20);
+        }
+        updateHud();
+      }
+
+      function checkCellHit(cells, attacker = null) {
+        if (state.mode !== 'playing' || state.player.defeated || state.stageEnding) return false;
+        const p = state.player;
+        if (cells.some(c => c.x === p.gx && c.y === p.gy)) {
+          if (attacker) attacker.hitPlayerThisAtk = true;
+          damagePlayer();
+          return true;
+        }
+        return false;
+      }
+
+      function finishStage(victory) {
+        if (state.mode !== 'playing') return;
+        clearTimeouts();
+        state.mode = victory ? 'clear' : 'gameover';
+        hudLayer.classList.add('hidden');
+
+        const overlay = document.getElementById('resultOverlay');
+        const badge = document.getElementById('resBadge');
+        const title = document.getElementById('resTitle');
+        const sub = document.getElementById('resSub');
+        const noDmgBox = document.getElementById('resNoDamage');
+        const btnPrimary = document.getElementById('btnResultPrimary');
+
+        if (state.isEndless) {
+          const isNewBest = saveEndlessBest(state.endlessWave, state.score);
+          noDmgBox.textContent = `🏆 NEW RECORD! 到達 WAVE ${state.endlessWave}`;
+          noDmgBox.classList.toggle('hidden', !isNewBest);
+
+          badge.textContent = `ENDLESS MODE — WAVE ${state.endlessWave}`;
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black tracking-widest mb-2 bg-fuchsia-500/20 border border-fuchsia-400/50 text-fuchsia-300';
+          title.textContent = `WAVE ${state.endlessWave} REACHED!`;
+          sub.textContent = `最高記録: WAVE ${endlessBest.wave} / SCORE ${endlessBest.score}`;
+          btnPrimary.textContent = '♾️ エンドレスに再挑戦 ↻';
+          btnPrimary.onclick = () => startEndless();
+        } else if (victory) {
+          saveCleared(state.stage.id);
+          const isNoDmg = state.damageTaken === 0;
+          if (isNoDmg) state.score += 1000;
+          noDmgBox.textContent = '✨ NO DAMAGE CLEAR! (+1000)';
+          noDmgBox.classList.toggle('hidden', !isNoDmg);
+
+          badge.textContent = `STAGE ${state.stage.id} CLEARED`;
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black tracking-widest mb-2 bg-emerald-500/20 border border-emerald-400/50 text-emerald-300';
+          title.textContent = state.stageIdx === STAGES.length - 1 ? 'ALL STAGES CLEAR!!' : 'STAGE CLEAR!';
+          sub.textContent = `${state.stage.name} を撃破した！`;
+
+          if (state.stageIdx < STAGES.length - 1) {
+            btnPrimary.textContent = `ST ${state.stage.id + 1}: ${STAGES[state.stageIdx + 1].name} へ ▶`;
+            btnPrimary.onclick = () => startStage(state.stageIdx + 1);
+          } else {
+            btnPrimary.textContent = '♾️ ENDLESS MODE に挑戦 ▶';
+            btnPrimary.onclick = () => startEndless();
+          }
+        } else {
+          noDmgBox.classList.add('hidden');
+          badge.textContent = `STAGE ${state.stage.id} FAILED`;
+          badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black tracking-widest mb-2 bg-rose-500/20 border border-rose-400/50 text-rose-300';
+          title.textContent = 'DEFEATED...';
+          sub.textContent = '攻撃の隙を見極めて暴走を壁にぶつけよう！';
+          btnPrimary.textContent = 'もういちど挑戦する ↻';
+          btnPrimary.onclick = () => startStage(state.stageIdx);
+        }
+
+        document.getElementById('resScore').textContent = state.score;
+        document.getElementById('resDmg').textContent = state.damageTaken;
+        overlay.classList.remove('hidden');
+      }
+
+      // ============================================================
+      // 10. ギミック生成（一時破壊・罠・爆弾・魔物・隆起岩石）
+      // ============================================================
+      function breakTileTemp(x, y) {
+        if (state.tempBroken.length >= 1) return; // 一時破壊マスは盤面全体で最大1つまで
+        if (!canPlaceBlockerSafely(x, y)) return;
+        state.tempBroken.push({ x, y, t: 6.5, maxT: 6.5 });
+        const c = cellCenter(x, y);
+        spawnParticles(c.x, c.y, '#94a3b8', 18, 280, 5, true);
+        spawnFloat(c.x, c.y - 16, 'CRACKED!', '#fbbf24', 16);
+      }
+
+      function spawnTrap() {
+        if (state.traps.length >= state.stage.maxTraps) return;
+        const candidates = getValidCells().filter(c => canPlaceBlockerSafely(c.x, c.y));
+        if (!candidates.length) return;
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        const kind = Math.random() < 0.5 ? 'spike' : 'flame';
+        state.traps.push({ x: pick.x, y: pick.y, kind, t: 8.5 });
+        const c = cellCenter(pick.x, pick.y);
+        spawnShockwave(c.x, c.y, kind === 'flame' ? '#f97316' : '#f43f5e', layout.cell * 0.7, 0.25, 4);
+      }
+
+      function getBombBlastCells(b) {
+        const res = [{ x: b.x, y: b.y }];
+        if (b.cross) {
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = b.x + dx, ny = b.y + dy;
+            if (isWalkable(nx, ny)) res.push({ x: nx, y: ny });
+          }
+        }
+        return res;
+      }
+
+      function spawnBomb() {
+        if (state.bombs.length >= 2) return;
+        const candidates = getValidCells().filter(c =>
+          !isBombAt(c.x, c.y) && !isTrapAt(c.x, c.y) &&
+          !state.enemies.some(e => e.phase === 'staggered' && e.staggerX === c.x && e.staggerY === c.y)
+        );
+        if (!candidates.length) return;
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        const cross = Math.random() < 0.45;
+        state.bombs.push({ x: pick.x, y: pick.y, t: 3.1, maxT: 3.1, cross, lastSec: 4 });
+        const c = cellCenter(pick.x, pick.y);
+        sfx.throwZip();
+        spawnShockwave(c.x, c.y, '#fbbf24', layout.cell * 0.7, 0.22, 4);
+      }
+
+      function chooseMonsterNextDir(m) {
+        const dirs = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx, dy]) => {
+          const nx = m.x + dx, ny = m.y + dy;
+          if (!isWalkable(nx, ny) || isTrapAt(nx, ny)) return false;
+          if (state.enemies.some(e => e.phase === 'staggered' && e.staggerX === nx && e.staggerY === ny)) return false;
+          return true;
+        });
+        if (!dirs.length) {
+          m.nextDir = null;
+          return;
+        }
+        // プレイヤー寄りを選びつつランダム性も確保
+        dirs.sort((a, b) => {
+          const da = Math.abs(m.x + a[0] - state.player.gx) + Math.abs(m.y + a[1] - state.player.gy);
+          const db = Math.abs(m.x + b[0] - state.player.gx) + Math.abs(m.y + b[1] - state.player.gy);
+          return (da - db) + (Math.random() - 0.5) * 1.6;
+        });
+        m.nextDir = dirs[0];
+      }
+
+      function spawnMonster() {
+        if (state.monsters.length >= 1) return; // 魔物は常に最大1体
+        const candidates = getValidCells().filter(c =>
+          (c.x !== state.player.gx || c.y !== state.player.gy) &&
+          !isTrapAt(c.x, c.y) && !isBombAt(c.x, c.y) &&
+          !state.enemies.some(e => e.phase === 'staggered' && e.staggerX === c.x && e.staggerY === c.y)
+        );
+        if (!candidates.length) return;
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        const pc = cellCenter(pick.x, pick.y);
+        const m = {
+          x: pick.x, y: pick.y,
+          px: pc.x, py: pc.y,
+          fromX: pc.x, fromY: pc.y,
+          spawnT: 1.2, maxSpawnT: 1.2, // スポーン予告1.2秒
+          moveT: 1.45, maxMoveT: 1.45,
+          nextDir: null,
+          hopT: 0,
+          life: 11.5
+        };
+        chooseMonsterNextDir(m);
+        state.monsters.push(m);
+        sfx.warn();
+      }
+
+      function spawnRockPillar() {
+        if (state.pillar || state.solarBlast || state.chargeActive) return;
+        // 中央付近に隆起岩石を配置（4方向いずれかで背後に安全地帯が作れる場所を優先）
+        const preferred = [
+          { x: 1, y: 1 }, { x: 1, y: 0 }, { x: 1, y: 2 }, { x: 0, y: 1 }, { x: 2, y: 1 }
+        ].filter(c => canPlaceBlockerSafely(c.x, c.y));
+        if (!preferred.length) return;
+        const pick = preferred[0].x === 1 && preferred[0].y === 1 && Math.random() < 0.65
+          ? preferred[0]
+          : preferred[Math.floor(Math.random() * preferred.length)];
+
+        state.pillar = {
+          x: pick.x, y: pick.y,
+          t: 5.2, maxT: 5.2,
+          riseT: 0.38,
+          cracking: false,
+          laserTriggered: false
+        };
+        const pc = cellCenter(pick.x, pick.y);
+        sfx.pillarDrop();
+        addShake(14, 0.3);
+        spawnShockwave(pc.x, pc.y, '#fbbf24', layout.cell * 1.4, 0.34, 7);
+        spawnParticles(pc.x, pc.y, '#a8a29e', 24, 320, 5.5, true);
+        spawnFloat(pc.x, pc.y - 24, 'ROCK RISE!', '#fbbf24', 18);
+      }
+
+      // ============================================================
+      // 11. 敵AI・攻撃パターン・暴走突進＆壁激突スタン
+      // ============================================================
+      function getEnemyTempo(e) {
+        const hpRatio = e.hp / e.maxHp;
+        const speedUp = 1 - (1 - hpRatio) * 0.18 - (state.duoEnraged ? 0.12 : 0);
+        return {
+          warn: Math.max(0.48, state.stage.warnDur * speedUp),
+          cd: Math.max(0.42, state.stage.interval * speedUp)
+        };
+      }
+
+      function finishEnemyAttack(e) {
+        const tempo = getEnemyTempo(e);
+        e.atk = null;
+        e.phase = 'idle';
+        e.pose = 'idle';
+        e.cooldown = tempo.cd + Math.random() * 0.18;
+
+        if (!e.hitPlayerThisAtk && !state.chargeActive && !state.enemies.some(o => o.phase === 'staggered')) {
+          state.avoidCount++;
+          state.score += 60;
+          updateHud();
+
+          if (state.avoidCount >= state.avoidNeed) {
+            triggerBerserkCharge();
+          }
+        }
+      }
+
+      function pickSafeBerserkLane(excludeCells = []) {
+        const exSet = new Set(excludeCells.map(c => keyOf(c.x, c.y)));
+        const validRows = state.stage.permDestroyRow0 ? [1, 2] : [0, 1, 2];
+        const candidates = [];
+
+        // 横レーン
+        for (const r of validRows) {
+          for (const side of ['left', 'right']) {
+            const landX = side === 'left' ? 2 : 0;
+            const landY = r;
+            if (!isWalkable(landX, landY)) continue;
+            if (isTrapAt(landX, landY) || isBombAt(landX, landY) || isPillarAt(landX, landY)) continue;
+            if (exSet.has(keyOf(landX, landY))) continue;
+            candidates.push({ side, idx: r, isRow: true, landX, landY });
+          }
+        }
+        // 縦レーン
+        for (let col = 0; col < 3; col++) {
+          for (const side of ['top', 'bottom']) {
+            const landX = col;
+            const landY = side === 'top' ? 2 : (state.stage.permDestroyRow0 ? 1 : 0);
+            if (!isWalkable(landX, landY)) continue;
+            if (isTrapAt(landX, landY) || isBombAt(landX, landY) || isPillarAt(landX, landY)) continue;
+            if (exSet.has(keyOf(landX, landY))) continue;
+            candidates.push({ side, idx: col, isRow: false, landX, landY });
+          }
+        }
+
+        if (candidates.length) {
+          // プレイヤーがいるレーンを優先的に狙うと気持ちいい
+          const aligned = candidates.filter(c => (c.isRow ? c.idx === state.player.gy : c.idx === state.player.gx));
+          const pool = aligned.length ? aligned : candidates;
+          return pool[Math.floor(Math.random() * pool.length)];
+        }
+        // フォールバック：歩行可能な任意のマス
+        const fallback = getValidCells().find(c => !exSet.has(keyOf(c.x, c.y))) || { x: 1, y: 1 };
+        return { side: 'left', idx: fallback.y, isRow: true, landX: fallback.x, landY: fallback.y };
+      }
+
+      function triggerBerserkCharge() {
+        if (state.chargeActive) return;
+        const alive = state.enemies.filter(e => e.alive && e.hp > 0);
+        if (!alive.length) return;
+
+        // レーザー中なら終わってから暴走させる
+        if (state.solarBlast) return;
+
+        state.chargeActive = true;
+        state.warnings = [];
+
+        // ST4（双極の影）：両方HP1なら2体同時暴走→2体同時スタン→DOUBLE FINISH！
+        const twinCharge = state.stage.isDuo && alive.length === 2 && alive.every(e => e.hp === 1);
+        const chargers = twinCharge ? alive : [alive[Math.floor(Math.random() * alive.length)]];
+
+        const usedLand = [];
+        for (const e of chargers) {
+          const lane = pickSafeBerserkLane(usedLand);
+          usedLand.push({ x: lane.landX, y: lane.landY });
+
+          const cells = getValidLine(lane.isRow, lane.idx);
+          const startP = outerPos(lane.side, lane.idx);
+          const opp = oppositeSide(lane.side);
+          const wallP = outerPos(opp, lane.idx);
+
+          e.phase = 'berserk';
+          e.pose = 'windup';
+          e.side = lane.side;
+          e.tx = startP.x;
+          e.ty = startP.y;
+          e.facing = lane.side === 'right' ? -1 : 1;
+          e.atk = {
+            step: 'windup',
+            t: 0.92,
+            maxT: 0.92,
+            startP,
+            wallP,
+            opp,
+            cells,
+            landX: lane.landX,
+            landY: lane.landY,
+            side: lane.side
+          };
+          addWarning(cells, 0.92, 'charge');
+        }
+
+        sfx.chargeWarn();
+        showBanner(
+          twinCharge ? '2体同時・暴走突進！ かわして壁に激突させろ！' : '暴走突進が来る！ かわして壁に激突させろ！',
+          '#fbbf24',
+          1.4
+        );
+      }
+
+      function triggerMegaLaser(e) {
+        const rock = state.pillar;
+        if (!rock || rock.laserTriggered) return;
+        rock.laserTriggered = true;
+
+        // 岩石の背後に安全な隠れマスが1つ以上ある発射方向を選ぶ
+        const sides = ['top', 'bottom', 'left', 'right'];
+        const options = [];
+        for (const side of sides) {
+          const safe = [];
+          if (side === 'top') {
+            for (let y = rock.y + 1; y < 3; y++) if (isWalkable(rock.x, y)) safe.push({ x: rock.x, y });
+          } else if (side === 'bottom') {
+            for (let y = rock.y - 1; y >= 0; y--) if (isWalkable(rock.x, y)) safe.push({ x: rock.x, y });
+          } else if (side === 'left') {
+            for (let x = rock.x + 1; x < 3; x++) if (isWalkable(x, rock.y)) safe.push({ x, y: rock.y });
+          } else {
+            for (let x = rock.x - 1; x >= 0; x--) if (isWalkable(x, rock.y)) safe.push({ x, y: rock.y });
+          }
+          if (safe.length > 0) options.push({ side, safe });
+        }
+
+        if (!options.length) {
+          // 隠れ場所が取れない場合は岩を自然消滅させる
+          state.pillar = null;
+          return;
+        }
+
+        // プレイヤーから近い安全地帯ができる方向を優先
+        options.sort((a, b) => {
+          const da = Math.min(...a.safe.map(c => Math.abs(c.x - state.player.gx) + Math.abs(c.y - state.player.gy)));
+          const db = Math.min(...b.safe.map(c => Math.abs(c.x - state.player.gx) + Math.abs(c.y - state.player.gy)));
+          return da - db;
+        });
+
+        const chosen = options[0];
+        const bossSide = chosen.side;
+        const safeCells = chosen.safe;
+        const safeSet = new Set(safeCells.map(c => keyOf(c.x, c.y)));
+
+        // 安全地帯に重なる罠・爆弾・魔物を事前クリアして絶対に理不尽にしない
+        state.traps = state.traps.filter(t => !safeSet.has(keyOf(t.x, t.y)));
+        state.bombs = state.bombs.filter(b => !getBombBlastCells(b).some(c => safeSet.has(keyOf(c.x, c.y))));
+        state.monsters = state.monsters.filter(m => !safeSet.has(keyOf(m.x, m.y)));
+
+        const bPos = outerPos(bossSide, (bossSide === 'top' || bossSide === 'bottom') ? rock.x : rock.y);
+        e.phase = 'attacking';
+        e.hitPlayerThisAtk = false;
+        e.side = bossSide;
+        e.tx = bPos.x;
+        e.ty = bPos.y;
+        e.facing = bossSide === 'right' ? -1 : 1;
+        e.pose = 'windup';
+
+        const chargeDur = 1.05;
+        e.atk = { type: 'megaLaser', step: 'charge', t: chargeDur, safeCells };
+        state.solarBlast = {
+          side: bossSide, t: chargeDur, maxT: chargeDur, phase: 'charge',
+          safeCells, pillarX: rock.x, pillarY: rock.y
+        };
+        sfx.solarCharge(chargeDur);
+        showBanner('極太レーザー発射！ 急いで岩陰に隠れろ！', '#34d399', 1.15);
+      }
+
+      function startEnemyAttack(e) {
+        const tempo = getEnemyTempo(e);
+        const w = tempo.warn;
+        const colorType = e.slot === 1 ? 'b' : 'a';
+
+        // 岩石が一定時間経過したら極太レーザーへ移行
+        if (state.pillar && !state.pillar.laserTriggered && state.pillar.t <= 0 && !state.solarBlast) {
+          triggerMegaLaser(e);
+          return;
+        }
+
+        const moves = e.cfg.moves;
+        const move = moves[Math.floor(Math.random() * moves.length)];
+        e.phase = 'attacking';
+        e.hitPlayerThisAtk = false;
+        e.pose = 'windup';
+
+        const validRows = state.stage.permDestroyRow0 ? [1, 2] : [0, 1, 2];
+        const pRow = validRows.includes(state.player.gy) ? state.player.gy : validRows[0];
+        const pCol = state.player.gx;
+
+        if (move === 'doubleSweep') {
+          const isRow = Math.random() < 0.5;
+          const idx = isRow ? pRow : pCol;
+          const cells1 = ensureEscapeRoute(getValidLine(isRow, idx), w);
+          if (!cells1.length) { finishEnemyAttack(e); return; }
+          const side = isRow ? (Math.random() < 0.5 ? 'left' : 'right') : (Math.random() < 0.5 ? 'top' : 'bottom');
+          const pos = outerPos(side, idx);
+          e.side = side; e.tx = pos.x; e.ty = pos.y; e.facing = side === 'right' ? -1 : 1;
+          e.atk = { type: 'doubleSweep', step: 'w1', t: w, maxT: w, isRow, cells1, doSecond: Math.random() < 0.72, colorType };
+          addWarning(cells1, w, colorType);
+          sfx.warn();
+        } else if (move === 'xSlash') {
+          const raw = [{x:0,y:0},{x:1,y:1},{x:2,y:2},{x:2,y:0},{x:0,y:2}].filter(c => isWalkable(c.x, c.y));
+          const cells = ensureEscapeRoute(raw, w * 1.1);
+          if (!cells.length) { finishEnemyAttack(e); return; }
+          const pos = outerPos('top', 1);
+          e.side = 'top'; e.tx = pos.x; e.ty = pos.y;
+          e.atk = { type: 'xSlash', t: w * 1.1, maxT: w * 1.1, cells, colorType };
+          addWarning(cells, w * 1.1, colorType);
+          sfx.warn();
+        } else if (move === 'dashThrust') {
+          const isRow = Math.random() < 0.5;
+          const idx = isRow ? pRow : pCol;
+          const cells = ensureEscapeRoute(getValidLine(isRow, idx), w);
+          if (!cells.length) { finishEnemyAttack(e); return; }
+          const side = isRow ? (Math.random() < 0.5 ? 'left' : 'right') : (Math.random() < 0.5 ? 'top' : 'bottom');
+          const opp = oppositeSide(side);
+          const startP = outerPos(side, idx);
+          const endP = outerPos(opp, idx);
+          e.side = side; e.tx = startP.x; e.ty = startP.y; e.facing = side === 'right' ? -1 : 1;
+          e.atk = { type: 'dashThrust', step: 'windup', t: w, maxT: w, startP, endP, opp, cells, colorType };
+          addWarning(cells, w, colorType);
+          sfx.warn();
+        } else if (move === 'scanWave') {
+          const isRow = !state.stage.permDestroyRow0 && Math.random() < 0.5;
+          const order = isRow ? (Math.random() < 0.5 ? [0,1,2] : [2,1,0]) : (Math.random() < 0.5 ? [0,1,2] : [2,1,0]);
+          const side = isRow ? 'left' : 'top';
+          const stepDur = Math.max(0.48, w * 0.85);
+          const curCells = ensureEscapeRoute(getValidLine(isRow, order[0]), stepDur);
+          if (!curCells.length) { finishEnemyAttack(e); return; }
+          const pos = outerPos(side, order[0]);
+          e.side = side; e.tx = pos.x; e.ty = pos.y;
+          e.atk = { type: 'scanWave', isRow, order, side, stepIdx: 0, stepDur, t: stepDur, curCells, colorType };
+          addWarning(curCells, stepDur, colorType);
+          sfx.warn();
+        } else if (move === 'multiProjectile') {
+          const isRow = Math.random() < 0.5;
+          const allLines = isRow ? validRows : [0, 1, 2];
+          const chosen = [isRow ? pRow : pCol];
+          const others = allLines.filter(i => i !== chosen[0]);
+          if (others.length) chosen.push(others[Math.floor(Math.random() * others.length)]);
+          const raw = [];
+          for (const idx of chosen) raw.push(...getValidLine(isRow, idx));
+          const cells = ensureEscapeRoute(raw, w * 1.12);
+          if (!cells.length) { finishEnemyAttack(e); return; }
+          const side = isRow ? 'right' : 'top';
+          const pos = outerPos(side, 1);
+          e.side = side; e.tx = pos.x; e.ty = pos.y; e.facing = side === 'right' ? -1 : 1;
+          e.atk = { type: 'multiProjectile', t: w * 1.12, cells, colorType };
+          addWarning(cells, w * 1.12, colorType);
+          sfx.warn();
+        } else if (move === 'leapSlam' || move === 'leapSlamBreak') {
+          const cx = pCol, cy = pRow;
+          const raw = [{ x: cx, y: cy }];
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            if (isWalkable(cx + dx, cy + dy)) raw.push({ x: cx + dx, y: cy + dy });
+          }
+          const cells = ensureEscapeRoute(raw, w * 1.15);
+          if (!cells.length) { finishEnemyAttack(e); return; }
+          const landPos = cellCenter(cx, cy);
+          const retPos = outerPos(e.side, 1);
+          e.atk = {
+            type: 'leapSlam', step: 'leap', t: w * 1.15, maxT: w * 1.15,
+            startX: e.x, startY: e.y, landPos, retPos, cells, cx, cy,
+            breakCenter: move === 'leapSlamBreak'
+          };
+          addWarning(cells, w * 1.15, colorType);
+          sfx.warn();
+        } else if (move === 'boomerang') {
+          const ring = state.stage.permDestroyRow0
+            ? [{x:0,y:1},{x:1,y:1},{x:2,y:1},{x:2,y:2}]
+            : [{x:0,y:0},{x:1,y:0},{x:2,y:0},{x:2,y:1},{x:2,y:2}];
+          const path = ensureEscapeRoute(ring.filter(c => isWalkable(c.x, c.y)), w * 1.1);
+          if (!path.length) { finishEnemyAttack(e); return; }
+          const pos = outerPos('left', state.stage.permDestroyRow0 ? 1 : 0);
+          e.side = 'left'; e.tx = pos.x; e.ty = pos.y; e.facing = 1;
+          e.atk = { type: 'boomerang', t: w * 1.1, path, colorType };
+          addWarning(path, w * 1.1, colorType);
+          sfx.warn();
+        } else if (move === 'twoStageCross') {
+          const cells1 = ensureEscapeRoute(getValidLine(true, pRow), w);
+          if (!cells1.length) { finishEnemyAttack(e); return; }
+          const pos1 = outerPos('left', pRow);
+          const pos2 = outerPos('top', pCol);
+          e.side = 'left'; e.tx = pos1.x; e.ty = pos1.y; e.facing = 1;
+          e.atk = { type: 'twoStageCross', step: 'windup1', t: w, cells1, col: pCol, pos2, colorType };
+          addWarning(cells1, w, colorType);
+          sfx.warn();
+        } else if (move === 'trackingLightning') {
+          const target = { x: state.player.gx, y: state.player.gy };
+          const stepDur = Math.max(0.50, w * 0.85);
+          e.atk = { type: 'trackingLightning', t: stepDur, stepDur, rem: 3, target };
+          addWarning([target], stepDur, 'charge');
+          sfx.warn();
+        } else if (move === 'checkerboard') {
+          const parity = (state.player.gx + state.player.gy) % 2;
+          const c1 = ensureEscapeRoute(getValidCells().filter(c => (c.x + c.y) % 2 === parity), w * 1.1);
+          if (!c1.length) { finishEnemyAttack(e); return; }
+          e.atk = { type: 'checkerboard', step: 1, t: w * 1.1, parity, c1, colorType };
+          addWarning(c1, w * 1.1, colorType);
+          sfx.warn();
+        } else {
+          finishEnemyAttack(e);
+        }
+
+        // ST4 発狂時は影の追加攻撃を差し込む
+        if (state.duoEnraged && Math.random() < 0.45) {
+          const isRow = Math.random() < 0.5;
+          const idx = isRow ? pRow : pCol;
+          const shadowCells = ensureEscapeRoute(getValidLine(isRow, idx), w * 1.15);
+          if (shadowCells.length) {
+            addWarning(shadowCells, w * 1.15, e.slot === 0 ? 'b' : 'a');
+            scheduleTimeout(() => {
+              if (state.mode === 'playing' && !state.chargeActive) {
+                sfx.slash('daggers');
+                checkCellHit(shadowCells);
+                emitLineSlash(shadowCells, '#e879f9', '#9333ea');
+              }
+            }, Math.round(w * 1150));
+          }
+        }
+      }
+
+      // ============================================================
+      // 12. 敵アップデート（暴走突進・各攻撃・ふらつき・吹っ飛び）
+      // ============================================================
+      function updateBerserkCharge(e, dt) {
+        const a = e.atk;
+        if (!a) return;
+        if (a.step === 'windup') {
+          e.x += (a.startP.x - e.x) * Math.min(1, dt * 14);
+          e.y += (a.startP.y - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.t <= 0) {
+            a.step = 'rush';
+            a.t = 0.22;
+            a.maxT = 0.22;
+            e.pose = 'attack';
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(a.cells, e);
+            emitLineSlash(a.cells, '#fef08a', '#f43f5e');
+          }
+        } else if (a.step === 'rush') {
+          a.t -= dt;
+          const prog = Math.min(1, 1 - a.t / a.maxT);
+          e.x = a.startP.x + (a.wallP.x - a.startP.x) * prog;
+          e.y = a.startP.y + (a.wallP.y - a.startP.y) * prog;
+          if (a.t <= 0) {
+            // 壁激突！（WALL CRASH!!）
+            sfx.wallCrash();
+            addShake(20, 0.36);
+            state.wallCracks.push({ x: a.wallP.x, y: a.wallP.y, t: 1.6, maxT: 1.6 });
+            spawnShockwave(a.wallP.x, a.wallP.y, '#fbbf24', layout.cell * 1.7, 0.34, 8);
+            spawnParticles(a.wallP.x, a.wallP.y, '#fde047', 24, 380, 5.5, true);
+            spawnFloat(a.wallP.x, a.wallP.y - 20, 'WALL CRASH!!', '#fbbf24', 22);
+
+            // 着地マス上の罠・爆弾を壁激突の衝撃波で吹き飛ばす（安全二重保証）
+            state.traps = state.traps.filter(t => t.x !== a.landX || t.y !== a.landY);
+            state.bombs = state.bombs.filter(b => b.x !== a.landX || b.y !== a.landY);
+            state.monsters = state.monsters.filter(m => m.x !== a.landX || m.y !== a.landY);
+
+            // プレイヤーが着地マスに居る場合は安全な隣接マスへ優しく押し出す
+            if (state.player.gx === a.landX && state.player.gy === a.landY) {
+              const adj = [[1,0],[-1,0],[0,1],[0,-1]]
+                .map(([dx, dy]) => ({ x: a.landX + dx, y: a.landY + dy }))
+                .find(c => isWalkable(c.x, c.y) && !isTrapAt(c.x, c.y));
+              if (adj) {
+                state.player.gx = adj.x;
+                state.player.gy = adj.y;
+              }
+            }
+
+            a.step = 'bounce';
+            a.t = 0.28;
+            a.maxT = 0.28;
+            a.landPos = cellCenter(a.landX, a.landY);
+          }
+        } else if (a.step === 'bounce') {
+          a.t -= dt;
+          const prog = Math.min(1, 1 - a.t / a.maxT);
+          e.x = a.wallP.x + (a.landPos.x - a.wallP.x) * prog;
+          e.y = a.wallP.y + (a.landPos.y - a.wallP.y) * prog;
+          e.z = Math.sin(prog * Math.PI) * 52;
+          if (a.t <= 0) {
+            e.z = 0;
+            e.x = a.landPos.x;
+            e.y = a.landPos.y;
+            e.phase = 'staggered';
+            e.pose = 'dizzy';
+            e.staggerX = a.landX;
+            e.staggerY = a.landY;
+            e.staggerT = 5.4;
+            e.maxStaggerT = 5.4;
+            e.atk = null;
+            showBanner('CHANCE! 敵に体当たり(タックル)でぶっ飛ばせ！(ダメージなし)', '#34d399', 5.2, true);
+            updateHud();
+          }
+        }
+      }
+
+      function updateEnemyAttack(e, dt) {
+        const a = e.atk;
+        if (!a) { finishEnemyAttack(e); return; }
+
+        if (a.type === 'megaLaser') {
+          e.x += (e.tx - e.x) * Math.min(1, dt * 14);
+          e.y += (e.ty - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.step === 'charge') {
+            if (state.solarBlast) state.solarBlast.t = Math.max(0, a.t);
+            if (Math.random() < 0.78) {
+              const ang = Math.random() * Math.PI * 2;
+              const dist = 55 + Math.random() * 55;
+              const px = e.x + Math.cos(ang) * dist;
+              const py = e.y + Math.sin(ang) * dist;
+              state.particles.push({
+                x: px, y: py,
+                vx: (e.x - px) * 3.4, vy: (e.y - py) * 3.4,
+                color: Math.random() < 0.5 ? '#fef08a' : '#38bdf8',
+                size: 3.8, t: 0.26, maxT: 0.26, streak: true
+              });
+            }
+            if (a.t <= 0) {
+              const fireDur = 1.35;
+              a.step = 'fire'; a.t = fireDur;
+              e.pose = 'attack';
+              sfx.solarBlast(fireDur);
+              addShake(22, fireDur);
+              state.impactFlashT = 0.14;
+              state.impactX = e.x;
+              state.impactY = e.y;
+              spawnShockwave(e.x, e.y, '#fef08a', layout.cell * 3.2, 0.45, 10);
+              spawnShockwave(e.x, e.y, '#f97316', layout.cell * 2.5, 0.55, 8);
+              if (state.pillar) state.pillar.cracking = true;
+              if (state.solarBlast) {
+                state.solarBlast.phase = 'fire';
+                state.solarBlast.t = fireDur;
+                state.solarBlast.maxT = fireDur;
+              }
+              const p = state.player;
+              const isCovered = a.safeCells.some(sc => sc.x === p.gx && sc.y === p.gy);
+              if (isCovered) {
+                spawnFloat(p.x, p.y - 28, 'COVERED!!', '#34d399', 24);
+                state.score += 250;
+              } else {
+                e.hitPlayerThisAtk = true;
+                damagePlayer();
+              }
+            }
+          } else if (a.step === 'fire') {
+            if (state.solarBlast) state.solarBlast.t = Math.max(0, a.t);
+            const p = state.player;
+            const isCovered = a.safeCells.some(sc => sc.x === p.gx && sc.y === p.gy);
+            if (!isCovered && p.invuln <= 0) {
+              e.hitPlayerThisAtk = true;
+              damagePlayer();
+            }
+            if (state.pillar) {
+              const pc = cellCenter(state.pillar.x, state.pillar.y);
+              const sb = state.solarBlast;
+              const dirX = sb && sb.side === 'left' ? -1 : sb && sb.side === 'right' ? 1 : 0;
+              const dirY = sb && sb.side === 'top' ? -1 : sb && sb.side === 'bottom' ? 1 : 0;
+              const hitX = pc.x + dirX * layout.cell * 0.42;
+              const hitY = pc.y + dirY * layout.cell * 0.42;
+              for (let k = 0; k < 4; k++) {
+                const baseAng = Math.atan2(dirY, dirX);
+                const spread = (Math.random() - 0.5) * 2.2;
+                const spd = 280 + Math.random() * 340;
+                state.particles.push({
+                  x: hitX, y: hitY,
+                  vx: Math.cos(baseAng + spread) * spd,
+                  vy: Math.sin(baseAng + spread) * spd,
+                  color: k % 2 === 0 ? '#ffffff' : (Math.random() < 0.5 ? '#fde047' : '#fb923c'),
+                  size: 3.5 + Math.random() * 2.5, t: 0.25 + Math.random() * 0.2, maxT: 0.45, streak: true
+                });
+              }
+              if (Math.random() < 0.24) {
+                spawnShockwave(hitX, hitY, '#fef08a', layout.cell * 1.15, 0.22, 4);
+              }
+            }
+            if (a.t <= 0) {
+              if (state.pillar) {
+                const pc = cellCenter(state.pillar.x, state.pillar.y);
+                sfx.slam();
+                addShake(18, 0.35);
+                spawnShockwave(pc.x, pc.y, '#ffffff', layout.cell * 2.1, 0.34, 9);
+                spawnShockwave(pc.x, pc.y, '#fbbf24', layout.cell * 1.6, 0.4, 7);
+                spawnParticles(pc.x, pc.y, '#a8a29e', 34, 420, 6.5, true);
+                spawnParticles(pc.x, pc.y, '#fef08a', 24, 380, 5, true);
+                spawnFloat(pc.x, pc.y - 18, 'SHATTER!!', '#fbbf24', 22);
+                state.pillar = null;
+              }
+              state.solarBlast = null;
+              state.pillarTimer = 4.8;
+              finishEnemyAttack(e);
+            }
+          }
+          return;
+        }
+
+        if (a.type === 'doubleSweep') {
+          e.x += (e.tx - e.x) * Math.min(1, dt * 14);
+          e.y += (e.ty - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.step === 'w1' && a.t <= 0) {
+            e.pose = 'attack';
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(a.cells1, e);
+            emitLineSlash(a.cells1, '#ffffff', a.colorType === 'b' ? '#d946ef' : '#f43f5e');
+            if (a.doSecond) {
+              const isRow2 = !a.isRow;
+              const validRows = state.stage.permDestroyRow0 ? [1, 2] : [0, 1, 2];
+              const idx2 = isRow2 ? (validRows.includes(state.player.gy) ? state.player.gy : validRows[0]) : state.player.gx;
+              const w2 = Math.max(0.48, a.maxT * 0.82);
+              const cells2 = ensureEscapeRoute(getValidLine(isRow2, idx2), w2);
+              if (cells2.length) {
+                const side2 = isRow2 ? 'left' : 'top';
+                const pos2 = outerPos(side2, idx2);
+                e.tx = pos2.x; e.ty = pos2.y;
+                a.step = 'w2'; a.t = w2; a.cells2 = cells2;
+                e.pose = 'windup';
+                addWarning(cells2, w2, a.colorType);
+                sfx.warn();
+                return;
+              }
+            }
+            finishEnemyAttack(e);
+          } else if (a.step === 'w2' && a.t <= 0) {
+            e.pose = 'attack';
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(a.cells2, e);
+            emitLineSlash(a.cells2, '#ffffff', a.colorType === 'b' ? '#d946ef' : '#f43f5e');
+            finishEnemyAttack(e);
+          }
+          return;
+        }
+
+        if (a.type === 'xSlash') {
+          e.x += (e.tx - e.x) * Math.min(1, dt * 14);
+          e.y += (e.ty - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.t <= 0) {
+            e.pose = 'attack';
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(a.cells, e);
+            const hitSet = new Set(a.cells.map(c => keyOf(c.x, c.y)));
+            const d1 = [{x:0,y:0},{x:1,y:1},{x:2,y:2}].filter(c => hitSet.has(keyOf(c.x, c.y)));
+            const d2 = [{x:2,y:0},{x:1,y:1},{x:0,y:2}].filter(c => hitSet.has(keyOf(c.x, c.y)));
+            if (d1.length) emitLineSlash(d1, '#ffffff', '#f43f5e');
+            if (d2.length) emitLineSlash(d2, '#ffffff', '#f43f5e');
+            finishEnemyAttack(e);
+          }
+          return;
+        }
+
+        if (a.type === 'scanWave') {
+          e.x += (e.tx - e.x) * Math.min(1, dt * 14);
+          e.y += (e.ty - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.t <= 0) {
+            const curCells = a.curCells || [];
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(curCells, e);
+            emitLineSlash(curCells, '#ffffff', '#38bdf8');
+            a.stepIdx++;
+            if (a.stepIdx < 3) {
+              const nextCells = ensureEscapeRoute(getValidLine(a.isRow, a.order[a.stepIdx]), a.stepDur);
+              if (nextCells.length) {
+                const pos = outerPos(a.side, a.order[a.stepIdx]);
+                e.tx = pos.x; e.ty = pos.y;
+                a.curCells = nextCells;
+                a.t = a.stepDur;
+                addWarning(nextCells, a.stepDur, a.colorType);
+                sfx.warn();
+              } else {
+                finishEnemyAttack(e);
+              }
+            } else {
+              finishEnemyAttack(e);
+            }
+          }
+          return;
+        }
+
+        if (a.type === 'trackingLightning') {
+          a.t -= dt;
+          if (a.t <= 0) {
+            sfx.thunder();
+            addShake(11, 0.2);
+            const tc = a.target;
+            const c = cellCenter(tc.x, tc.y);
+            state.lightningBolts.push({ x: c.x, y: c.y, t: 0.30, maxT: 0.30 });
+            spawnShockwave(c.x, c.y, '#ffffff', layout.cell * 1.05, 0.22, 7);
+            spawnShockwave(c.x, c.y, '#fde047', layout.cell * 1.25, 0.30, 5);
+            spawnParticles(c.x, c.y, '#fde047', 18, 340, 4.5, true);
+            spawnParticles(c.x, c.y, '#38bdf8', 10, 280, 3.5, true);
+            checkCellHit([tc], e);
+            a.rem--;
+            if (a.rem > 0) {
+              const next = { x: state.player.gx, y: state.player.gy };
+              a.target = next;
+              a.t = a.stepDur;
+              addWarning([next], a.stepDur, 'charge');
+              sfx.warn();
+            } else {
+              finishEnemyAttack(e);
+            }
+          }
+          return;
+        }
+
+        if (a.type === 'checkerboard') {
+          a.t -= dt;
+          if (a.step === 1 && a.t <= 0) {
+            sfx.thunder();
+            addShake(10, 0.2);
+            checkCellHit(a.c1, e);
+            for (const c of a.c1) {
+              const p = cellCenter(c.x, c.y);
+              state.lightningBolts.push({ x: p.x, y: p.y, t: 0.24, maxT: 0.24 });
+              spawnShockwave(p.x, p.y, '#c084fc', layout.cell * 0.9, 0.26, 6);
+              spawnParticles(p.x, p.y, '#e879f9', 10, 260, 4, true);
+            }
+            const c2 = ensureEscapeRoute(getValidCells().filter(c => (c.x + c.y) % 2 !== a.parity), 0.72);
+            if (c2.length) {
+              a.step = 2; a.t = 0.72; a.c2 = c2;
+              addWarning(c2, 0.72, a.colorType);
+              sfx.warn();
+            } else {
+              finishEnemyAttack(e);
+            }
+          } else if (a.step === 2 && a.t <= 0) {
+            sfx.thunder();
+            addShake(10, 0.2);
+            checkCellHit(a.c2, e);
+            for (const c of a.c2) {
+              const p = cellCenter(c.x, c.y);
+              state.lightningBolts.push({ x: p.x, y: p.y, t: 0.24, maxT: 0.24 });
+              spawnShockwave(p.x, p.y, '#c084fc', layout.cell * 0.9, 0.26, 6);
+              spawnParticles(p.x, p.y, '#e879f9', 10, 260, 4, true);
+            }
+            finishEnemyAttack(e);
+          }
+          return;
+        }
+
+        if (a.type === 'dashThrust') {
+          if (a.step === 'windup') {
+            e.x += (a.startP.x - e.x) * Math.min(1, dt * 14);
+            e.y += (a.startP.y - e.y) * Math.min(1, dt * 14);
+            a.t -= dt;
+            if (a.t <= 0) {
+              a.step = 'dash'; a.t = 0.2; a.maxT = 0.2;
+              e.pose = 'attack';
+              sfx.slash(e.cfg.weapon);
+              checkCellHit(a.cells, e);
+              emitLineSlash(a.cells, '#ffffff', '#f43f5e');
+            }
+          } else {
+            a.t -= dt;
+            const prog = Math.min(1, 1 - a.t / a.maxT);
+            e.x = a.startP.x + (a.endP.x - a.startP.x) * prog;
+            e.y = a.startP.y + (a.endP.y - a.startP.y) * prog;
+            if (a.t <= 0) {
+              e.side = a.opp; e.tx = a.endP.x; e.ty = a.endP.y;
+              finishEnemyAttack(e);
+            }
+          }
+          return;
+        }
+
+        if (a.type === 'multiProjectile') {
+          e.x += (e.tx - e.x) * Math.min(1, dt * 14);
+          e.y += (e.ty - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.t <= 0) {
+            sfx.slash('daggers');
+            sfx.throwZip();
+            checkCellHit(a.cells, e);
+            emitLineSlash(a.cells, '#fef08a', '#f97316');
+            for (const c of a.cells) {
+              const p = cellCenter(c.x, c.y);
+              spawnParticles(p.x, p.y, '#fbbf24', 10, 280, 4, true);
+            }
+            finishEnemyAttack(e);
+          }
+          return;
+        }
+
+        if (a.type === 'leapSlam') {
+          a.t -= dt;
+          if (a.step === 'leap') {
+            const prog = Math.min(1, 1 - a.t / a.maxT);
+            e.x = a.startX + (a.landPos.x - a.startX) * prog;
+            e.y = a.startY + (a.landPos.y - a.startY) * prog;
+            e.z = Math.sin(prog * Math.PI) * 95;
+            if (a.t <= 0) {
+              e.z = 0; e.pose = 'attack';
+              sfx.slam(); addShake(18, 0.34);
+              spawnShockwave(a.landPos.x, a.landPos.y, '#ffffff', layout.cell * 2.0, 0.28, 9);
+              spawnShockwave(a.landPos.x, a.landPos.y, '#fbbf24', layout.cell * 1.7, 0.36, 7);
+              spawnParticles(a.landPos.x, a.landPos.y, '#f97316', 26, 360, 5.5, true);
+              spawnParticles(a.landPos.x, a.landPos.y, '#fde047', 16, 300, 4.5, true);
+              checkCellHit(a.cells, e);
+              if (a.breakCenter) breakTileTemp(a.cx, a.cy);
+              a.step = 'ret'; a.t = 0.26; a.maxT = 0.26;
+            }
+          } else {
+            const prog = Math.min(1, 1 - a.t / a.maxT);
+            e.x = a.landPos.x + (a.retPos.x - a.landPos.x) * prog;
+            e.y = a.landPos.y + (a.retPos.y - a.landPos.y) * prog;
+            e.z = Math.sin(prog * Math.PI) * 55;
+            if (a.t <= 0) {
+              e.z = 0; e.tx = a.retPos.x; e.ty = a.retPos.y;
+              finishEnemyAttack(e);
+            }
+          }
+          return;
+        }
+
+        if (a.type === 'boomerang') {
+          e.x += (e.tx - e.x) * Math.min(1, dt * 14);
+          e.y += (e.ty - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.t <= 0) {
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(a.path, e);
+            emitLineSlash(a.path, '#ffffff', '#fb7185');
+            for (const c of a.path) {
+              const p = cellCenter(c.x, c.y);
+              spawnParticles(p.x, p.y, '#fb7185', 9, 260, 4, true);
+            }
+            finishEnemyAttack(e);
+          }
+          return;
+        }
+
+        if (a.type === 'twoStageCross') {
+          e.x += (e.tx - e.x) * Math.min(1, dt * 14);
+          e.y += (e.ty - e.y) * Math.min(1, dt * 14);
+          a.t -= dt;
+          if (a.step === 'windup1' && a.t <= 0) {
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(a.cells1, e);
+            emitLineSlash(a.cells1, '#ffffff', '#d946ef');
+            const cells2 = ensureEscapeRoute(getValidLine(false, a.col), 0.65);
+            if (cells2.length) {
+              e.tx = a.pos2.x; e.ty = a.pos2.y;
+              a.step = 'windup2'; a.t = 0.65; a.cells2 = cells2;
+              addWarning(cells2, 0.65, a.colorType);
+              sfx.warn();
+            } else {
+              finishEnemyAttack(e);
+            }
+          } else if (a.step === 'windup2' && a.t <= 0) {
+            sfx.slash(e.cfg.weapon);
+            checkCellHit(a.cells2, e);
+            emitLineSlash(a.cells2, '#ffffff', '#d946ef');
+            finishEnemyAttack(e);
+          }
+        }
+      }
+
+      // ============================================================
+      // 13. メインフレーム更新ループ
+      // ============================================================
+      function update(dt) {
+        state.time += dt;
+
+        // タイトル画面の背景演出用パーティクル更新
+        if (state.mode !== 'playing') {
+          updateEffects(dt);
+          return;
+        }
+
+        if (state.bannerT > 0) {
+          state.bannerT -= dt;
+          if (state.bannerT <= 0 && !state.enemies.some(e => e.phase === 'staggered')) {
+            hudBanner.classList.add('hidden');
+          }
+        }
+
+        if (state.impactFlashT > 0) state.impactFlashT = Math.max(0, state.impactFlashT - dt);
+        if (state.shakeT > 0) state.shakeT = Math.max(0, state.shakeT - dt);
+
+        if (state.hitstopT > 0) {
+          state.hitstopT -= dt;
+          updateEffects(dt * 0.25);
+          return;
+        }
+
+        // プレイヤー補間＆スカーフ物理
+        const p = state.player;
+        if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+        if (p.moveLockT > 0) p.moveLockT = Math.max(0, p.moveLockT - dt);
+        if (p.dashAnim > 0) p.dashAnim = Math.max(0, p.dashAnim - dt);
+        if (p.tackleT > 0) p.tackleT = Math.max(0, p.tackleT - dt);
+
+        if (p.defeated) {
+          // プレイヤー専用やられ物理（吹っ飛び→地面バウンド→倒れ込み）
+          p.defeatT = Math.max(0, p.defeatT - dt);
+          p.x += p.defeatVx * dt;
+          p.y += p.defeatVy * dt;
+          p.defeatVx *= Math.pow(0.08, dt);
+          p.defeatVy *= Math.pow(0.08, dt);
+          p.defeatZ += p.defeatVz * dt;
+          p.defeatVz -= 980 * dt;
+          if (p.defeatZ <= 0) {
+            p.defeatZ = 0;
+            if (!p.defeatBounced) {
+              p.defeatBounced = true;
+              p.defeatVz = 115;
+              sfx.slam();
+              addShake(8, 0.16);
+              spawnParticles(p.x, p.y + 12, '#cbd5e1', 12, 160, 4, false);
+            } else {
+              p.defeatVz = 0;
+            }
+          }
+          const targetAng = -p.facing * (Math.PI * 0.48);
+          p.defeatAngle += (targetAng - p.defeatAngle) * Math.min(1, dt * 11);
+          if (Math.random() < 0.25) {
+            state.particles.push({
+              x: p.x + (Math.random() - 0.5) * 24, y: p.y + 8,
+              vx: (Math.random() - 0.5) * 24, vy: -45 - Math.random() * 40,
+              color: '#94a3b8', size: 3.2, t: 0.45, maxT: 0.45, streak: false
+            });
+          }
+        } else {
+          const targetP = cellCenter(p.gx, p.gy);
+          p.x += (targetP.x - p.x) * Math.min(1, dt * 24);
+          p.y += (targetP.y - p.y) * Math.min(1, dt * 24);
+        }
+
+        if (p.scarf.length) {
+          p.scarf[0].x = p.x - p.facing * 5;
+          p.scarf[0].y = p.y - p.defeatZ - (p.defeated ? 0 : 6);
+          for (let i = 1; i < p.scarf.length; i++) {
+            const prev = p.scarf[i - 1];
+            const cur = p.scarf[i];
+            const fallY = p.defeated ? 3.5 : Math.sin(state.time * 10 + i) * 2.5;
+            cur.x += (prev.x - p.facing * 7 - cur.x) * Math.min(1, dt * 16);
+            cur.y += (prev.y + fallY - cur.y) * Math.min(1, dt * 16);
+          }
+        }
+
+        const anyStagger = state.enemies.some(e => e.phase === 'staggered');
+
+        // ギミックタイマー（ふらつき中・暴走中・決着演出中は新規ギミックを止める）
+        if (!anyStagger && !state.chargeActive && !state.stageEnding && !p.defeated) {
+          if (state.stage.maxTraps > 0) {
+            state.trapTimer -= dt;
+            if (state.trapTimer <= 0) {
+              spawnTrap();
+              state.trapTimer = 4.6 + Math.random() * 1.4;
+            }
+          }
+          if (state.stage.bombRate > 0) {
+            state.bombTimer -= dt;
+            if (state.bombTimer <= 0) {
+              spawnBomb();
+              state.bombTimer = state.stage.bombRate + Math.random() * 1.2;
+            }
+          }
+          if (state.stage.monsterRate > 0) {
+            state.monsterTimer -= dt;
+            if (state.monsterTimer <= 0) {
+              spawnMonster();
+              state.monsterTimer = state.stage.monsterRate;
+            }
+          }
+          if (state.stage.pillarCycle && !state.pillar && !state.solarBlast) {
+            state.pillarTimer -= dt;
+            if (state.pillarTimer <= 0) {
+              spawnRockPillar();
+              state.pillarTimer = 4.6;
+            }
+          }
+        }
+
+        // 一時破壊マス修復カウントダウン
+        for (let i = state.tempBroken.length - 1; i >= 0; i--) {
+          state.tempBroken[i].t -= dt;
+          if (state.tempBroken[i].t <= 0) state.tempBroken.splice(i, 1);
+        }
+
+        // 罠タイマー
+        for (let i = state.traps.length - 1; i >= 0; i--) {
+          state.traps[i].t -= dt;
+          if (state.traps[i].t <= 0) state.traps.splice(i, 1);
+        }
+
+        // 隆起岩石タイマー
+        if (state.pillar) {
+          if (state.pillar.riseT > 0) state.pillar.riseT = Math.max(0, state.pillar.riseT - dt);
+          if (!state.pillar.laserTriggered) state.pillar.t -= dt;
+        }
+
+        // 独立タイマーの時限爆弾
+        for (let i = state.bombs.length - 1; i >= 0; i--) {
+          const b = state.bombs[i];
+          b.t -= dt;
+          const sec = Math.ceil(b.t);
+          if (sec < b.lastSec && sec > 0) {
+            b.lastSec = sec;
+            sfx.bombTick();
+          }
+          if (b.t <= 0) {
+            const blast = getBombBlastCells(b);
+            sfx.explode();
+            addShake(16, 0.32);
+            for (const c of blast) {
+              const cp = cellCenter(c.x, c.y);
+              spawnShockwave(cp.x, cp.y, '#ffffff', layout.cell * 1.15, 0.24, 8);
+              spawnShockwave(cp.x, cp.y, '#fbbf24', layout.cell * 1.05, 0.32, 6);
+              spawnParticles(cp.x, cp.y, '#f97316', 18, 320, 5, true);
+              spawnParticles(cp.x, cp.y, '#fef08a', 10, 380, 4, true);
+            }
+            checkCellHit(blast);
+            state.bombs.splice(i, 1);
+          }
+        }
+
+        // 盤面移動魔物
+        for (let i = state.monsters.length - 1; i >= 0; i--) {
+          const m = state.monsters[i];
+          if (m.spawnT > 0) {
+            m.spawnT -= dt;
+            if (m.spawnT <= 0) {
+              sfx.monsterHop();
+              const pc = cellCenter(m.x, m.y);
+              spawnShockwave(pc.x, pc.y, '#c084fc', layout.cell * 0.9, 0.24, 5);
+              checkCellHit([{ x: m.x, y: m.y }]);
+            }
+            continue;
+          }
+          m.life -= dt;
+          if (m.life <= 0) {
+            spawnParticles(m.px, m.py, '#c084fc', 14, 220, 4, true);
+            state.monsters.splice(i, 1);
+            continue;
+          }
+          if (m.hopT > 0) {
+            m.hopT = Math.max(0, m.hopT - dt);
+            const prog = 1 - m.hopT / 0.16;
+            const dest = cellCenter(m.x, m.y);
+            m.px = m.fromX + (dest.x - m.fromX) * prog;
+            m.py = m.fromY + (dest.y - m.fromY) * prog;
+          } else {
+            const dest = cellCenter(m.x, m.y);
+            m.px = dest.x; m.py = dest.y;
+          }
+
+          if (!anyStagger && !state.solarBlast) {
+            m.moveT -= dt;
+            if (m.moveT <= 0) {
+              if (m.nextDir) {
+                const nx = m.x + m.nextDir[0];
+                const ny = m.y + m.nextDir[1];
+                if (isWalkable(nx, ny) && !isTrapAt(nx, ny)) {
+                  m.fromX = m.px; m.fromY = m.py;
+                  m.x = nx; m.y = ny;
+                  m.hopT = 0.16;
+                  sfx.monsterHop();
+                  checkCellHit([{ x: m.x, y: m.y }]);
+                }
+              }
+              m.moveT = m.maxMoveT;
+              chooseMonsterNextDir(m);
+            }
+          }
+        }
+
+        // 警告タイマー
+        for (let i = state.warnings.length - 1; i >= 0; i--) {
+          state.warnings[i].t -= dt;
+          if (state.warnings[i].t <= 0) state.warnings.splice(i, 1);
+        }
+
+        // 敵アップデート
+        for (const e of state.enemies) {
+          if (!e.alive) continue;
+          if (e.phase === 'idle') {
+            e.x += (e.tx - e.x) * Math.min(1, dt * 10);
+            e.y += (e.ty - e.y) * Math.min(1, dt * 10);
+            if (!state.chargeActive && !anyStagger && !state.solarBlast && !state.stageEnding && !p.defeated) {
+              e.cooldown -= dt;
+              if (e.cooldown <= 0) {
+                startEnemyAttack(e);
+              }
+            }
+          } else if (e.phase === 'attacking') {
+            if (!p.defeated) updateEnemyAttack(e, dt);
+          } else if (e.phase === 'berserk') {
+            if (!p.defeated) updateBerserkCharge(e, dt);
+          } else if (e.phase === 'staggered') {
+            if (p.defeated) continue;
+            e.staggerT -= dt;
+            if (e.staggerT <= 0) {
+              // 時間切れで復帰
+              e.phase = 'idle';
+              e.pose = 'idle';
+              const op = outerPos(e.side, 1);
+              e.tx = op.x; e.ty = op.y;
+              e.cooldown = 0.9;
+              state.avoidCount = Math.max(0, state.avoidNeed - 2);
+              state.chargeActive = false;
+              showBanner('敵が体勢を立て直した！', '#f87171', 1.3);
+              updateHud();
+            }
+          } else if (e.phase === 'knockback') {
+            e.kbT -= dt;
+            e.x += e.kbVx * dt;
+            e.y += e.kbVy * dt;
+            e.kbAngle += e.kbSpin * dt;
+
+            if (e.hp <= 0) {
+              // 撃破時：外周フレーム付近に到達するかタイマー終了で専用やられモーション（defeat）へ移行
+              const minX = Math.max(36, layout.gx - 54);
+              const maxX = Math.min(layout.w - 36, layout.gx + layout.gridSize + 54);
+              const minY = Math.max(105, layout.gy - 54);
+              const maxY = Math.min(layout.h - 46, layout.gy + layout.gridSize + 54);
+              const hitEdge = e.x <= minX || e.x >= maxX || e.y <= minY || e.y >= maxY;
+              if (hitEdge || e.kbT <= 0) {
+                e.x = Math.max(minX, Math.min(maxX, e.x));
+                e.y = Math.max(minY, Math.min(maxY, e.y));
+                e.phase = 'defeat';
+                e.defeatT = e.maxDefeatT;
+                e.defeatVx = -Math.sign(e.kbVx || 1) * 90;
+                e.defeatVy = -Math.sign(e.kbVy || 0) * 50;
+                e.defeatZ = 22;
+                e.defeatVz = 240;
+                e.defeatBounced = false;
+                e.kbAngle = 0;
+                sfx.wallCrash();
+                addShake(16, 0.3);
+                state.wallCracks.push({ x: e.x, y: e.y, t: 1.5, maxT: 1.5 });
+                spawnShockwave(e.x, e.y, '#fde047', layout.cell * 1.6, 0.36, 7);
+                spawnParticles(e.x, e.y, '#fef08a', 24, 340, 5, true);
+              }
+            } else if (e.kbT <= 0) {
+              // 生存時：飛んでいった方向（e.kbSide）の画面外からシュタッとジャンプ復帰！
+              const returnSide = e.kbSide || 'top';
+              const dest = outerPos(returnSide, 1);
+              const off = 145;
+              const startP = {
+                x: dest.x + (returnSide === 'left' ? -off : returnSide === 'right' ? off : 0),
+                y: dest.y + (returnSide === 'top' ? -off : returnSide === 'bottom' ? off : 0)
+              };
+              e.side = returnSide;
+              e.facing = returnSide === 'right' ? -1 : 1;
+              e.x = startP.x;
+              e.y = startP.y;
+              e.tx = dest.x;
+              e.ty = dest.y;
+              e.kbAngle = 0;
+              e.z = 0;
+              e.phase = 'reenter';
+              e.pose = 'idle';
+              e.reenterStart = startP;
+              e.reenterDest = dest;
+              e.reenterT = e.maxReenterT;
+            }
+          } else if (e.phase === 'reenter') {
+            // 吹き飛んだ方向から放物線ジャンプで戻ってきて着地する
+            e.reenterT -= dt;
+            const prog = Math.min(1, 1 - e.reenterT / e.maxReenterT);
+            const ease = 1 - Math.pow(1 - prog, 2);
+            e.x = e.reenterStart.x + (e.reenterDest.x - e.reenterStart.x) * ease;
+            e.y = e.reenterStart.y + (e.reenterDest.y - e.reenterStart.y) * ease;
+            e.z = Math.sin(prog * Math.PI) * 56;
+            if (e.reenterT <= 0) {
+              e.z = 0;
+              e.x = e.tx = e.reenterDest.x;
+              e.y = e.ty = e.reenterDest.y;
+              e.phase = 'idle';
+              e.cooldown = 0.75;
+              spawnParticles(e.x, e.y + 18, '#cbd5e1', 10, 140, 3.5, false);
+            }
+          } else if (e.phase === 'defeat') {
+            // 敵専用やられモーション（バウンドして倒れ伏し、光粒となって散華消滅！）
+            e.defeatT -= dt;
+            e.x += e.defeatVx * dt;
+            e.y += e.defeatVy * dt;
+            e.defeatVx *= Math.pow(0.08, dt);
+            e.defeatVy *= Math.pow(0.08, dt);
+            e.defeatZ += e.defeatVz * dt;
+            e.defeatVz -= 960 * dt;
+            if (e.defeatZ <= 0) {
+              e.defeatZ = 0;
+              if (!e.defeatBounced) {
+                e.defeatBounced = true;
+                e.defeatVz = 105;
+                sfx.slam();
+                spawnParticles(e.x, e.y + 14, '#cbd5e1', 14, 180, 4.5, false);
+              } else {
+                e.defeatVz = 0;
+              }
+            }
+            if (Math.random() < 0.65) {
+              state.particles.push({
+                x: e.x + (Math.random() - 0.5) * 32,
+                y: e.y - e.defeatZ + (Math.random() - 0.5) * 20,
+                vx: (Math.random() - 0.5) * 55,
+                vy: -70 - Math.random() * 90,
+                color: Math.random() < 0.5 ? '#fef08a' : e.cfg.color,
+                size: 3.5 + Math.random() * 2.5,
+                t: 0.42, maxT: 0.42, streak: true
+              });
+            }
+            if (e.defeatT <= 0) {
+              spawnShockwave(e.x, e.y, '#fef08a', layout.cell * 1.9, 0.36, 8);
+              spawnParticles(e.x, e.y, '#ffffff', 28, 380, 4.5, true);
+              spawnParticles(e.x, e.y, e.cfg.color, 26, 340, 5, true);
+              e.alive = false;
+              e.phase = 'dead';
+            }
+          }
+        }
+
+        updateEffects(dt);
+      }
+
+      function updateEffects(dt) {
+        for (let i = state.slashes.length - 1; i >= 0; i--) {
+          state.slashes[i].t -= dt;
+          if (state.slashes[i].t <= 0) state.slashes.splice(i, 1);
+        }
+        for (let i = state.lightningBolts.length - 1; i >= 0; i--) {
+          state.lightningBolts[i].t -= dt;
+          if (state.lightningBolts[i].t <= 0) state.lightningBolts.splice(i, 1);
+        }
+        for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+          state.shockwaves[i].t -= dt;
+          if (state.shockwaves[i].t <= 0) state.shockwaves.splice(i, 1);
+        }
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.t -= dt;
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= Math.pow(0.08, dt);
+          pt.vy *= Math.pow(0.08, dt);
+          if (pt.t <= 0) state.particles.splice(i, 1);
+        }
+        for (let i = state.floats.length - 1; i >= 0; i--) {
+          const f = state.floats[i];
+          f.t -= dt;
+          f.y -= 36 * dt;
+          if (f.t <= 0) state.floats.splice(i, 1);
+        }
+        for (let i = state.wallCracks.length - 1; i >= 0; i--) {
+          state.wallCracks[i].t -= dt;
+          if (state.wallCracks[i].t <= 0) state.wallCracks.splice(i, 1);
+        }
+      }
+
+      // ============================================================
+      // 14. 描画レンダラー
+      // ============================================================
+      function drawArenaBackground() {
+        const bgGrad = ctx.createRadialGradient(
+          layout.w / 2, layout.h / 2, 40,
+          layout.w / 2, layout.h / 2, Math.max(layout.w, layout.h) * 0.78
+        );
+        bgGrad.addColorStop(0, '#111b33');
+        bgGrad.addColorStop(0.6, '#0a1020');
+        bgGrad.addColorStop(1, '#04070f');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, layout.w, layout.h);
+
+        // 背景のうっすらした闘技場グリッドライン
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.045)';
+        ctx.lineWidth = 1;
+        const step = 44;
+        for (let x = (state.time * 12) % step; x < layout.w; x += step) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, layout.h); ctx.stroke();
+        }
+        for (let y = (state.time * 12) % step; y < layout.h; y += step) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(layout.w, y); ctx.stroke();
+        }
+        ctx.restore();
+
+        // 闘技場外枠（壁激突用のフレーム）
+        const pad = Math.max(38, layout.cell * 0.54);
+        ctx.save();
+        roundRect(ctx, layout.gx - pad, layout.gy - pad, layout.gridSize + pad * 2, layout.gridSize + pad * 2, 24);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+
+        // 壁激突のヒビ割れ演出
+        for (const cr of state.wallCracks) {
+          const a = Math.max(0, cr.t / cr.maxT);
+          ctx.save();
+          ctx.strokeStyle = `rgba(253, 224, 71, ${a * 0.9})`;
+          ctx.lineWidth = 3;
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI * 2 * i) / 6 + 0.3;
+            ctx.beginPath();
+            ctx.moveTo(cr.x, cr.y);
+            ctx.lineTo(cr.x + Math.cos(ang) * 26, cr.y + Math.sin(ang) * 26);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawGridBase() {
+        for (let y = 0; y < 3; y++) {
+          for (let x = 0; x < 3; x++) {
+            const cx = layout.gx + x * (layout.cell + layout.gap);
+            const cy = layout.gy + y * (layout.cell + layout.gap);
+
+            if (isPermBroken(x, y)) {
+              // 永久破壊された奈落マス（ST5 上段1列）
+              roundRect(ctx, cx, cy, layout.cell, layout.cell, 12);
+              ctx.fillStyle = 'rgba(5, 7, 13, 0.92)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+              ctx.setLineDash([6, 5]);
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.fillStyle = 'rgba(239, 68, 68, 0.48)';
+              ctx.font = '900 11px "Chakra Petch", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('DESTROYED', cx + layout.cell / 2, cy + layout.cell / 2 + 4);
+              continue;
+            }
+
+            const tempB = state.tempBroken.find(b => b.x === x && b.y === y);
+            if (tempB) {
+              roundRect(ctx, cx, cy, layout.cell, layout.cell, 12);
+              ctx.fillStyle = 'rgba(15, 10, 20, 0.92)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              ctx.fillStyle = '#fbbf24';
+              ctx.font = '900 13px "Chakra Petch", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText(`HOLE ${Math.ceil(tempB.t)}s`, cx + layout.cell / 2, cy + layout.cell / 2 + 5);
+              continue;
+            }
+
+            // 通常マス
+            roundRect(ctx, cx, cy, layout.cell, layout.cell, 12);
+            const g = ctx.createLinearGradient(cx, cy, cx, cy + layout.cell);
+            g.addColorStop(0, '#1e293b');
+            g.addColorStop(1, '#0f172a');
+            ctx.fillStyle = g;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        }
+      }
+
+      function drawWarnings() {
+        for (const w of state.warnings) {
+          const prog = Math.max(0, Math.min(1, 1 - w.t / w.maxT));
+          const isB = w.colorType === 'b';
+          const isCharge = w.colorType === 'charge';
+          const mainColor = isCharge ? '#f59e0b' : isB ? '#d946ef' : '#f43f5e';
+          const fillCol = isCharge
+            ? `rgba(245, 158, 11, ${0.18 + prog * 0.36})`
+            : isB
+              ? `rgba(217, 70, 239, ${0.18 + prog * 0.34})`
+              : `rgba(244, 63, 94, ${0.18 + prog * 0.34})`;
+
+          for (const c of w.cells) {
+            const cx = layout.gx + c.x * (layout.cell + layout.gap);
+            const cy = layout.gy + c.y * (layout.cell + layout.gap);
+            ctx.save();
+            roundRect(ctx, cx + 2, cy + 2, layout.cell - 4, layout.cell - 4, 10);
+            ctx.fillStyle = fillCol;
+            ctx.fill();
+            ctx.strokeStyle = mainColor;
+            ctx.lineWidth = 2.5 + prog * 2;
+            ctx.stroke();
+
+            // 収束進行バー
+            const pad = 8;
+            const bw = (layout.cell - pad * 2) * prog;
+            ctx.fillStyle = mainColor;
+            ctx.fillRect(cx + pad, cy + layout.cell - 11, bw, 5);
+
+            // 中央の警戒アイコン
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 18px "Chakra Petch", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(isCharge ? '⚡' : '!', cx + layout.cell / 2, cy + layout.cell / 2 + 6);
+            ctx.restore();
+          }
+        }
+      }
+
+      function drawTrapsAndBombs() {
+        // 罠描画
+        for (const t of state.traps) {
+          const cx = layout.gx + t.x * (layout.cell + layout.gap);
+          const cy = layout.gy + t.y * (layout.cell + layout.gap);
+          const pc = cellCenter(t.x, t.y);
+          ctx.save();
+          roundRect(ctx, cx + 3, cy + 3, layout.cell - 6, layout.cell - 6, 10);
+          ctx.fillStyle = t.kind === 'flame' ? 'rgba(234, 88, 12, 0.32)' : 'rgba(225, 29, 72, 0.28)';
+          ctx.fill();
+          ctx.strokeStyle = t.kind === 'flame' ? '#f97316' : '#fb7185';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          if (t.kind === 'spike') {
+            ctx.fillStyle = '#cbd5e1';
+            for (const ox of [-16, 0, 16]) {
+              ctx.beginPath();
+              ctx.moveTo(pc.x + ox - 7, pc.y + 14);
+              ctx.lineTo(pc.x + ox, pc.y - 12);
+              ctx.lineTo(pc.x + ox + 7, pc.y + 14);
+              ctx.closePath();
+              ctx.fill();
+            }
+          } else {
+            const flicker = Math.sin(state.time * 18) * 4;
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.arc(pc.x, pc.y + 4, 15 + flicker * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(pc.x, pc.y + 6, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 時限爆弾描画
+        for (const b of state.bombs) {
+          const pc = cellCenter(b.x, b.y);
+          const urg = Math.max(0, 1 - b.t / b.maxT);
+
+          // 爆発直前に爆風範囲をプレビュー
+          if (b.t < 1.15) {
+            const blast = getBombBlastCells(b);
+            for (const c of blast) {
+              const cx = layout.gx + c.x * (layout.cell + layout.gap);
+              const cy = layout.gy + c.y * (layout.cell + layout.gap);
+              ctx.save();
+              roundRect(ctx, cx + 2, cy + 2, layout.cell - 4, layout.cell - 4, 10);
+              ctx.fillStyle = `rgba(251, 146, 60, ${0.18 + urg * 0.34})`;
+              ctx.fill();
+              ctx.strokeStyle = '#fbbf24';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          ctx.save();
+          const pulse = 1 + Math.sin(state.time * (10 + urg * 22)) * 0.08;
+          ctx.translate(pc.x, pc.y);
+          ctx.scale(pulse, pulse);
+
+          // 爆弾本体
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = urg > 0.65 ? '#ef4444' : '#f59e0b';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 2, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // 導火線スパーク
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(8, -17, 4 + Math.random() * 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 円形カウントダウンゲージ
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 2, 23, -Math.PI / 2, -Math.PI / 2 + (b.t / b.maxT) * Math.PI * 2);
+          ctx.stroke();
+
+          // 残り秒数＋十字マーク
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 14px "Chakra Petch", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(Math.ceil(b.t), 0, 7);
+          if (b.cross) {
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = '900 10px "Chakra Petch", sans-serif';
+            ctx.fillText('+', 0, -21);
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawRockPillar() {
+        const rock = state.pillar;
+        if (!rock) return;
+        const pc = cellCenter(rock.x, rock.y);
+        const riseProg = 1 - rock.riseT / 0.38;
+        const scale = 0.25 + Math.min(1, riseProg) * 0.75;
+        const r = layout.cell * 0.42 * scale;
+
+        ctx.save();
+        ctx.translate(pc.x, pc.y);
+
+        // 地面の亀裂影
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.52, r * 1.1, r * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ゴツゴツした隆起岩石多面体
+        const pts = [
+          [-r * 0.85, r * 0.45],
+          [-r * 0.95, -r * 0.15],
+          [-r * 0.42, -r * 0.95],
+          [r * 0.28, -r * 0.88],
+          [r * 0.92, -r * 0.22],
+          [r * 0.82, r * 0.48],
+          [0, r * 0.65]
+        ];
+        ctx.beginPath();
+        pts.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(-r, -r, r, r);
+        grad.addColorStop(0, '#78716c');
+        grad.addColorStop(0.5, '#57534e');
+        grad.addColorStop(1, '#292524');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = rock.cracking ? '#fde047' : '#a8a29e';
+        ctx.lineWidth = rock.cracking ? 3 : 2;
+        ctx.stroke();
+
+        // 岩石のファセット（立体ハイライト）
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.42, -r * 0.95);
+        ctx.lineTo(r * 0.28, -r * 0.88);
+        ctx.lineTo(0, -r * 0.12);
+        ctx.lineTo(-r * 0.65, -r * 0.15);
+        ctx.closePath();
+        ctx.fill();
+
+        // レーザー照射時の灼熱ヒビ割れ
+        if (rock.cracking) {
+          ctx.strokeStyle = '#fef08a';
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 14;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.4, -r * 0.5);
+          ctx.lineTo(0, -r * 0.05);
+          ctx.lineTo(r * 0.35, r * 0.35);
+          ctx.moveTo(0, -r * 0.05);
+          ctx.lineTo(-r * 0.35, r * 0.32);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawMonsters() {
+        for (const m of state.monsters) {
+          // スポーン予告演出（回転召喚陣＋SPAWN!）
+          if (m.spawnT > 0) {
+            const cx = layout.gx + m.x * (layout.cell + layout.gap);
+            const cy = layout.gy + m.y * (layout.cell + layout.gap);
+            const pc = cellCenter(m.x, m.y);
+            const prog = 1 - m.spawnT / m.maxSpawnT;
+            ctx.save();
+            roundRect(ctx, cx + 2, cy + 2, layout.cell - 4, layout.cell - 4, 10);
+            ctx.fillStyle = `rgba(168, 85, 247, ${0.15 + prog * 0.32})`;
+            ctx.fill();
+            ctx.strokeStyle = '#c084fc';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.translate(pc.x, pc.y);
+            ctx.rotate(state.time * 4);
+            ctx.strokeStyle = '#e879f9';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([8, 5]);
+            ctx.beginPath();
+            ctx.arc(0, 0, layout.cell * 0.32, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+
+            ctx.save();
+            const pad = 8;
+            ctx.fillStyle = '#e879f9';
+            ctx.fillRect(cx + pad, cy + layout.cell - 11, (layout.cell - pad * 2) * prog, 5);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 12px "Chakra Petch", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('SPAWN!', pc.x, pc.y + 4);
+            ctx.restore();
+            continue;
+          }
+
+          // 次の移動先マスの予測表示（赤い警告枠＋ゲージ＋方向矢印）
+          if (m.nextDir && !state.enemies.some(e => e.phase === 'staggered') && !state.solarBlast) {
+            const nx = m.x + m.nextDir[0];
+            const ny = m.y + m.nextDir[1];
+            if (isWalkable(nx, ny)) {
+              const ncx = layout.gx + nx * (layout.cell + layout.gap);
+              const ncy = layout.gy + ny * (layout.cell + layout.gap);
+              const npc = cellCenter(nx, ny);
+              const mProg = Math.max(0, Math.min(1, 1 - m.moveT / m.maxMoveT));
+
+              ctx.save();
+              roundRect(ctx, ncx + 2, ncy + 2, layout.cell - 4, layout.cell - 4, 10);
+              ctx.fillStyle = `rgba(244, 63, 94, ${0.14 + mProg * 0.32})`;
+              ctx.fill();
+              ctx.strokeStyle = '#f43f5e';
+              ctx.lineWidth = 2 + mProg * 1.8;
+              ctx.stroke();
+
+              const pad = 8;
+              ctx.fillStyle = '#f43f5e';
+              ctx.fillRect(ncx + pad, ncy + layout.cell - 11, (layout.cell - pad * 2) * mProg, 4.5);
+
+              // 移動方向矢印
+              const arrow = m.nextDir[0] > 0 ? '→' : m.nextDir[0] < 0 ? '←' : m.nextDir[1] > 0 ? '↓' : '↑';
+              ctx.fillStyle = '#ffffff';
+              ctx.font = '900 18px "Chakra Petch", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText(arrow, npc.x, npc.y + 6);
+              ctx.restore();
+            }
+          }
+
+          // 魔物本体描画（ホップ跳躍付き）
+          const hopH = m.hopT > 0 ? Math.sin((1 - m.hopT / 0.16) * Math.PI) * 26 : Math.abs(Math.sin(state.time * 6)) * 5;
+          ctx.save();
+          ctx.translate(m.px, m.py - hopH);
+
+          // 影
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(0, 18 + hopH, 16, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 紫のスライム／魔獣ボディ
+          const bodyGrad = ctx.createRadialGradient(-4, -6, 3, 0, 0, 22);
+          bodyGrad.addColorStop(0, '#e879f9');
+          bodyGrad.addColorStop(0.55, '#9333ea');
+          bodyGrad.addColorStop(1, '#4c1d95');
+          ctx.fillStyle = bodyGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#f0abfc';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // 角
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(-12, -12); ctx.lineTo(-17, -23); ctx.lineTo(-5, -16); ctx.closePath();
+          ctx.moveTo(12, -12); ctx.lineTo(17, -23); ctx.lineTo(5, -16); ctx.closePath();
+          ctx.fill();
+
+          // 光る目
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.ellipse(-6, -2, 3.2, 4.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(6, -2, 3.2, 4.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(-7, -3, 2, 3);
+          ctx.fillRect(5, -3, 2, 3);
+          ctx.restore();
+        }
+      }
+
+      // スタン中の敵への「ダメージなしで攻撃チャンス」安全ガイド＆レティクル描画
+      function drawStaggerGuides() {
+        const staggered = state.enemies.filter(e => e.alive && e.phase === 'staggered');
+        if (!staggered.length) return;
+        const p = state.player;
+
+        for (const e of staggered) {
+          const cx = layout.gx + e.staggerX * (layout.cell + layout.gap);
+          const cy = layout.gy + e.staggerY * (layout.cell + layout.gap);
+          const ec = cellCenter(e.staggerX, e.staggerY);
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * 12);
+          const remain = Math.max(0, e.staggerT / e.maxStaggerT);
+
+          // プレイヤーからふらつき敵への緑点線ガイド
+          ctx.save();
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([7, 6]);
+          ctx.lineDashOffset = -state.time * 42;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(ec.x, ec.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          // 安全ターゲット枠
+          ctx.save();
+          roundRect(ctx, cx + 1, cy + 1, layout.cell - 2, layout.cell - 2, 12);
+          ctx.fillStyle = `rgba(16, 185, 129, ${0.24 + pulse * 0.16})`;
+          ctx.fill();
+          ctx.strokeStyle = '#34d399';
+          ctx.shadowColor = '#34d399';
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+
+          // スタン残り時間ゲージ
+          const pad = 8;
+          ctx.fillStyle = '#6ee7b7';
+          ctx.fillRect(cx + pad, cy + layout.cell - 10, (layout.cell - pad * 2) * remain, 5);
+
+          // 回転レティクル
+          ctx.translate(ec.x, ec.y);
+          ctx.rotate(state.time * 2.8);
+          ctx.strokeStyle = 'rgba(167, 243, 208, 0.9)';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, layout.cell * 0.39, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          // 敵頭上の超わかりやすいラベル
+          const isAdj = Math.abs(p.gx - e.staggerX) + Math.abs(p.gy - e.staggerY) === 1;
+          ctx.save();
+          ctx.font = '900 12px "Chakra Petch", "Noto Sans JP", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
+          const label = isAdj ? '▶ TACKLE! ◀' : 'TACKLE! 攻撃チャンス!';
+          ctx.strokeText(label, ec.x, cy - 8);
+          ctx.fillStyle = isAdj ? '#fde047' : '#6ee7b7';
+          ctx.fillText(label, ec.x, cy - 8);
+          ctx.restore();
+        }
+      }
+
+      // 人間プレイヤーキャラクター描画（上下左右タックルモーション＆やられモーション対応）
+      function drawPlayer() {
+        const p = state.player;
+        if (!p.defeated && p.invuln > 0 && Math.floor(state.time * 18) % 2 === 0) return;
+
+        // タックル中の全方向踏み込みオフセット計算
+        let lungeX = 0, lungeY = 0;
+        let tackleProg = 0;
+        const isTackling = !p.defeated && p.tackleT > 0;
+        if (isTackling) {
+          tackleProg = 1 - p.tackleT / p.maxTackleT;
+          const lungeCurve = Math.sin(Math.min(1, tackleProg * 1.45) * Math.PI);
+          const lungeDist = layout.cell * 0.54 * lungeCurve;
+          lungeX = p.tackleDirX * lungeDist;
+          lungeY = p.tackleDirY * lungeDist;
+        }
+
+        const drawX = p.x + lungeX;
+        const drawY = p.y + lungeY;
+
+        // タックル残像（上下左右の軌跡をはっきり見せる）
+        if (isTackling) {
+          const alphaBase = Math.max(0, 1 - tackleProg);
+          for (let g = 1; g <= 2; g++) {
+            const gx = drawX - p.tackleDirX * g * 18;
+            const gy = drawY - p.tackleDirY * g * 18;
+            ctx.save();
+            ctx.globalAlpha = alphaBase * (0.34 / g);
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.ellipse(gx, gy, p.tackleDirX !== 0 ? 18 : 13, p.tackleDirY !== 0 ? 22 : 15, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // たなびくスカーフ
+        if (p.scarf.length > 1) {
+          ctx.save();
+          ctx.strokeStyle = p.defeated ? '#64748b' : '#38bdf8';
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          p.scarf.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x + lungeX * 0.5, pt.y + lungeY * 0.5) : ctx.lineTo(pt.x, pt.y));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const bob = (p.defeated || isTackling) ? 0 : Math.sin(state.time * 9) * 2;
+        ctx.save();
+        ctx.translate(drawX, drawY - p.defeatZ + bob);
+
+        // 足元影＆シアンオーラ
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 20 + p.defeatZ, p.defeated ? 22 : 15, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!p.defeated) {
+          ctx.strokeStyle = isTackling ? 'rgba(52, 211, 153, 0.9)' : 'rgba(56, 189, 248, 0.55)';
+          ctx.lineWidth = isTackling ? 3 : 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 19, isTackling ? 22 : 18, 7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 敗北時：倒れ込み角度を適用
+        if (p.defeated) {
+          ctx.translate(0, 10);
+          ctx.rotate(p.defeatAngle);
+          ctx.translate(0, -10);
+        } else if (isTackling) {
+          // 上下左右すべての方向に応じたダイナミックな伸縮＆前傾ポーズ
+          const stretch = Math.sin(Math.min(1, tackleProg * 1.4) * Math.PI);
+          if (p.tackleDirY < 0) {
+            // 上方向タックル：鋭く上へ突き上げる縦ストレッチ！
+            ctx.scale(1 - stretch * 0.22, 1 + stretch * 0.34);
+          } else if (p.tackleDirY > 0) {
+            // 下方向タックル：力強く下へ叩き込むダイビングストレッチ！
+            ctx.scale(1 - stretch * 0.2, 1 + stretch * 0.32);
+          } else {
+            // 左右方向タックル：肩を突き出す横ストレッチ＆前傾
+            ctx.rotate(p.tackleDirX * 0.32 * stretch);
+            ctx.scale(1 + stretch * 0.28, 1 - stretch * 0.18);
+          }
+        }
+
+        ctx.scale(p.facing, 1);
+
+        // 脚
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (p.defeated) {
+          ctx.moveTo(-4, 7); ctx.lineTo(-10, 19);
+          ctx.moveTo(4, 7); ctx.lineTo(11, 16);
+        } else if (isTackling && p.tackleDirY < 0) {
+          ctx.moveTo(-4, 7); ctx.lineTo(-5, 21);
+          ctx.moveTo(4, 7); ctx.lineTo(5, 21);
+        } else {
+          ctx.moveTo(-4, 7); ctx.lineTo(-7, 18);
+          ctx.moveTo(4, 7); ctx.lineTo(7, 18);
+        }
+        ctx.stroke();
+
+        // 道着／ボディ
+        ctx.fillStyle = p.defeated ? '#0369a1' : '#0284c7';
+        roundRect(ctx, -9, -7, 18, 16, 5);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-2, -6, 4, 14);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-9, 4, 18, 3);
+
+        // 腕・拳（上下左右タックル・敗北でポーズ変化）
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        if (p.defeated) {
+          ctx.moveTo(6, -3); ctx.lineTo(15, -10);
+          ctx.moveTo(-6, -2); ctx.lineTo(-14, 10);
+        } else if (isTackling && p.tackleDirY < 0) {
+          // 上方向へ両腕を鋭く突き上げる！
+          ctx.moveTo(6, -4); ctx.lineTo(10, -21);
+          ctx.moveTo(-6, -4); ctx.lineTo(-10, -21);
+        } else if (isTackling && p.tackleDirY > 0) {
+          // 下方向へ両腕・肩を突っ込む！
+          ctx.moveTo(6, -2); ctx.lineTo(11, 14);
+          ctx.moveTo(-6, -2); ctx.lineTo(-11, 14);
+        } else if (isTackling) {
+          // 横方向へのショルダータックル！
+          ctx.moveTo(6, -3); ctx.lineTo(18, -3);
+          ctx.moveTo(-6, -2); ctx.lineTo(-14, 3);
+        } else {
+          ctx.moveTo(6, -3); ctx.lineTo(14, 1);
+          ctx.moveTo(-6, -2); ctx.lineTo(-12, 4);
+        }
+        ctx.stroke();
+
+        // 頭部
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(0, -14, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 髪＆ハチマキ
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, -16, 8.5, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-8.5, -18, 17, 3.5);
+
+        // 目（敗北時は×目）
+        if (p.defeated) {
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(1, -16); ctx.lineTo(5, -12);
+          ctx.moveTo(5, -16); ctx.lineTo(1, -12);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(2, -15, 2.5, 2.5);
+        }
+        ctx.restore();
+
+        // 上下左右タックルの前面衝撃風圧コーン（進行方向に三日月ショック弧を描画！）
+        if (isTackling) {
+          const ang = Math.atan2(p.tackleDirY, p.tackleDirX);
+          const alpha = Math.max(0, 1 - tackleProg);
+          ctx.save();
+          ctx.translate(drawX + p.tackleDirX * 14, drawY + p.tackleDirY * 14);
+          ctx.rotate(ang);
+          ctx.strokeStyle = `rgba(110, 231, 183, ${alpha * 0.95})`;
+          ctx.shadowColor = '#34d399';
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 7 * alpha;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(-6, 0, 24 + tackleProg * 14, -Math.PI * 0.44, Math.PI * 0.44);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+          ctx.lineWidth = 3 * alpha;
+          ctx.beginPath();
+          ctx.arc(-2, 0, 20 + tackleProg * 12, -Math.PI * 0.36, Math.PI * 0.36);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 人間ボスキャラクター描画（武器・マント・予備動作・ふらつき星・専用やられモーション）
+      function drawEnemies() {
+        for (const e of state.enemies) {
+          if (!e.alive) continue;
+          const isDefeat = e.phase === 'defeat';
+          const bob = (e.phase === 'staggered' || isDefeat || e.phase === 'reenter') ? 0 : Math.sin(state.time * 7 + e.slot) * 2.5;
+          const sway = e.phase === 'staggered' ? Math.sin(state.time * 12) * 0.22 : 0;
+          const curZ = isDefeat ? e.defeatZ : e.z;
+
+          ctx.save();
+          // 撃破消滅直前に光の点滅＆フェードアウト
+          if (isDefeat) {
+            const ratio = Math.max(0, e.defeatT / e.maxDefeatT);
+            ctx.globalAlpha = ratio < 0.45 ? (ratio / 0.45) * (Math.floor(state.time * 28) % 2 === 0 ? 1 : 0.35) : 1;
+          }
+
+          ctx.translate(e.x, e.y - curZ + bob);
+
+          // 地面影
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(0, 22 + curZ, isDefeat ? 26 : 18, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (e.phase === 'knockback') {
+            ctx.rotate(e.kbAngle);
+          } else if (isDefeat) {
+            // 専用やられモーション：大きく横に倒れ伏す！
+            ctx.translate(0, 12);
+            ctx.rotate(e.facing * Math.PI * 0.48);
+            ctx.translate(0, -12);
+          } else {
+            ctx.rotate(sway);
+          }
+
+          ctx.scale(e.facing, 1);
+
+          // マント
+          ctx.fillStyle = e.cfg.cape;
+          ctx.beginPath();
+          ctx.moveTo(-6, -8);
+          ctx.lineTo(-20 - Math.sin(state.time * 9) * 3, 18);
+          ctx.lineTo(4, 16);
+          ctx.closePath();
+          ctx.fill();
+
+          // 脚
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 5.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-5, 8); ctx.lineTo(-8, 21);
+          ctx.moveTo(5, 8); ctx.lineTo(8, 21);
+          ctx.stroke();
+
+          // 鎧・胴体
+          ctx.fillStyle = e.cfg.color;
+          roundRect(ctx, -11, -9, 22, 19, 6);
+          ctx.fill();
+          ctx.strokeStyle = isDefeat ? '#fef08a' : 'rgba(255,255,255,0.35)';
+          ctx.lineWidth = isDefeat ? 2.5 : 1.5;
+          ctx.stroke();
+
+          // 頭部
+          ctx.fillStyle = '#fed7aa';
+          ctx.beginPath();
+          ctx.arc(0, -17, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 髪・兜飾り
+          ctx.fillStyle = e.cfg.hair;
+          ctx.beginPath();
+          ctx.arc(0, -19, 9.5, Math.PI, Math.PI * 2);
+          ctx.fill();
+
+          // 光る目（スタン中・やられ中は×目）
+          if (e.phase === 'staggered' || isDefeat) {
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(1, -18); ctx.lineTo(5, -14);
+            ctx.moveTo(5, -18); ctx.lineTo(1, -14);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(2, -18, 4, 2.5);
+          }
+
+          // 武器（スタン中・やられ中は手放す）
+          if (e.phase !== 'staggered' && !isDefeat) {
+            ctx.save();
+            const rot = e.pose === 'windup' ? -1.1 : e.pose === 'attack' ? 0.95 : -0.25;
+            ctx.translate(10, -2);
+            ctx.rotate(rot);
+            drawWeapon(e.cfg.weapon, e.pose === 'windup');
+            ctx.restore();
+          }
+
+          ctx.restore();
+
+          // やられモーション中：横に転がった武器＆K.O.オーラを描画
+          if (isDefeat) {
+            const ratio = Math.max(0, e.defeatT / e.maxDefeatT);
+            ctx.save();
+            ctx.globalAlpha = ratio;
+            ctx.translate(e.x + e.facing * 26, e.y + 18);
+            ctx.rotate(0.4);
+            drawWeapon(e.cfg.weapon, false);
+            ctx.restore();
+          }
+
+          // スタン中：頭上に回転する星
+          if (e.phase === 'staggered') {
+            ctx.save();
+            for (let i = 0; i < 3; i++) {
+              const ang = state.time * 6 + (Math.PI * 2 * i) / 3;
+              const sx = e.x + Math.cos(ang) * 18;
+              const sy = e.y - 34 + Math.sin(ang) * 6;
+              ctx.fillStyle = '#fde047';
+              ctx.beginPath();
+              ctx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+      }
+
+      function drawWeapon(weapon, glowing) {
+        ctx.save();
+        if (glowing) {
+          ctx.shadowColor = '#fde047';
+          ctx.shadowBlur = 16;
+        }
+        if (weapon === 'katana' || weapon === 'greatsword') {
+          const len = weapon === 'greatsword' ? 38 : 30;
+          const w = weapon === 'greatsword' ? 7 : 3.5;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(0, -w / 2, len, w);
+          ctx.fillStyle = '#f59e0b';
+          ctx.fillRect(-3, -7, 4, 14);
+        } else if (weapon === 'spear' || weapon === 'halberd') {
+          ctx.strokeStyle = '#a16207';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(28, 0); ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath(); ctx.moveTo(28, -5); ctx.lineTo(40, 0); ctx.lineTo(28, 5); ctx.closePath(); ctx.fill();
+        } else if (weapon === 'hammer') {
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(22, 0); ctx.stroke();
+          ctx.fillStyle = '#94a3b8';
+          roundRect(ctx, 18, -12, 14, 24, 3);
+          ctx.fill();
+        } else if (weapon === 'whip') {
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(16, -12, 30, 4);
+          ctx.stroke();
+        } else if (weapon === 'staff') {
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(26, 0); ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath(); ctx.arc(29, 0, 6, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // daggers
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath(); ctx.moveTo(0, -3); ctx.lineTo(20, 0); ctx.lineTo(0, 3); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 超ド派手・極太レーザー全体攻撃描画
+      function drawSolarBlast() {
+        const sb = state.solarBlast;
+        if (!sb) return;
+        const time = state.time;
+
+        if (sb.phase === 'charge') {
+          const prog = Math.max(0, Math.min(1, 1 - sb.t / sb.maxT));
+          // 岩陰の安全地帯を緑に光らせる
+          for (const sc of sb.safeCells) {
+            const cx = layout.gx + sc.x * (layout.cell + layout.gap);
+            const cy = layout.gy + sc.y * (layout.cell + layout.gap);
+            ctx.save();
+            roundRect(ctx, cx, cy, layout.cell, layout.cell, 11);
+            ctx.fillStyle = `rgba(16, 185, 129, ${0.26 + Math.sin(time * 16) * 0.12})`;
+            ctx.fill();
+            ctx.strokeStyle = '#34d399';
+            ctx.shadowColor = '#34d399';
+            ctx.shadowBlur = 16;
+            ctx.lineWidth = 3.5;
+            ctx.stroke();
+            ctx.fillStyle = '#ecfdf5';
+            ctx.font = '900 13px "Chakra Petch", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('SAFE!', cx + layout.cell / 2, cy + layout.cell / 2 + 5);
+            ctx.restore();
+          }
+
+          const bossPos = outerPos(sb.side, (sb.side === 'top' || sb.side === 'bottom') ? sb.pillarX : sb.pillarY);
+          const isVertC = (sb.side === 'top' || sb.side === 'bottom');
+          ctx.save();
+          // 警戒レッドビネット
+          const vig = ctx.createRadialGradient(layout.w / 2, layout.h / 2, layout.gridSize * 0.4, layout.w / 2, layout.h / 2, Math.max(layout.w, layout.h) * 0.72);
+          vig.addColorStop(0, 'rgba(0,0,0,0)');
+          vig.addColorStop(1, `rgba(249, 115, 22, ${0.12 + prog * 0.34})`);
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, layout.w, layout.h);
+
+          // 照準ガイド線
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.25 + prog * 0.65})`;
+          ctx.lineWidth = 2 + prog * 4;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          if (isVertC) {
+            ctx.moveTo(bossPos.x, 0); ctx.lineTo(bossPos.x, layout.h);
+          } else {
+            ctx.moveTo(0, bossPos.y); ctx.lineTo(layout.w, bossPos.y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 収束エネルギーリング＆白熱コア
+          ctx.translate(bossPos.x, bossPos.y);
+          ctx.rotate(time * 2.4);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, (1 - prog) * 86 + 18, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, (1 - prog) * 58 + 10, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.5 + prog * 0.5})`;
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 32;
+          ctx.beginPath();
+          ctx.arc(0, 0, 12 + prog * 28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+        } else if (sb.phase === 'fire') {
+          const remainRatio = Math.max(0, sb.t / sb.maxT);
+          const env = remainRatio > 0.2 ? 1.0 : remainRatio / 0.2;
+          const pulse = 1 + Math.sin(time * 14) * 0.11;
+          const isVert = (sb.side === 'top' || sb.side === 'bottom');
+          const rockC = cellCenter(sb.pillarX, sb.pillarY);
+          const halfRock = layout.cell * 0.48;
+          const bossPos = outerPos(sb.side, isVert ? sb.pillarX : sb.pillarY);
+
+          // 画面全体の熱気プラズマグロー
+          ctx.save();
+          const heatVig = ctx.createRadialGradient(layout.w / 2, layout.h / 2, layout.gridSize * 0.25, layout.w / 2, layout.h / 2, Math.max(layout.w, layout.h) * 0.78);
+          heatVig.addColorStop(0, `rgba(254, 240, 138, ${0.14 * env})`);
+          heatVig.addColorStop(0.65, `rgba(249, 115, 22, ${0.22 * env})`);
+          heatVig.addColorStop(1, `rgba(225, 29, 72, ${0.38 * env})`);
+          ctx.fillStyle = heatVig;
+          ctx.fillRect(0, 0, layout.w, layout.h);
+          ctx.restore();
+
+          ctx.save();
+          // 岩陰の安全地帯をクリップ除外して「岩がレーザーを物理的に遮断」
+          ctx.beginPath();
+          ctx.rect(0, 0, layout.w, layout.h);
+          if (sb.side === 'top') {
+            ctx.rect(rockC.x - halfRock, rockC.y, halfRock * 2, layout.h - rockC.y);
+          } else if (sb.side === 'bottom') {
+            ctx.rect(rockC.x - halfRock, 0, halfRock * 2, rockC.y);
+          } else if (sb.side === 'left') {
+            ctx.rect(rockC.x, rockC.y - halfRock, layout.w - rockC.x, halfRock * 2);
+          } else {
+            ctx.rect(0, rockC.y - halfRock, rockC.x, halfRock * 2);
+          }
+          ctx.clip('evenodd');
+
+          const beamSpan = (layout.gridSize + 96) * (0.85 + 0.15 * env);
+          const bx = isVert ? layout.gx - (beamSpan - layout.gridSize) / 2 : 0;
+          const by = isVert ? 0 : layout.gy - (beamSpan - layout.gridSize) / 2;
+          const bw = isVert ? beamSpan : layout.w;
+          const bh = isVert ? layout.h : beamSpan;
+
+          const outerGrad = isVert
+            ? ctx.createLinearGradient(bx, 0, bx + bw, 0)
+            : ctx.createLinearGradient(0, by, 0, by + bh);
+          outerGrad.addColorStop(0, 'rgba(225, 29, 72, 0)');
+          outerGrad.addColorStop(0.08, `rgba(225, 29, 72, ${0.88 * env})`);
+          outerGrad.addColorStop(0.24, `rgba(249, 115, 22, ${0.95 * env})`);
+          outerGrad.addColorStop(0.5, `rgba(255, 251, 200, ${0.98 * env})`);
+          outerGrad.addColorStop(0.76, `rgba(249, 115, 22, ${0.95 * env})`);
+          outerGrad.addColorStop(0.92, `rgba(225, 29, 72, ${0.88 * env})`);
+          outerGrad.addColorStop(1, 'rgba(225, 29, 72, 0)');
+          ctx.fillStyle = outerGrad;
+          ctx.fillRect(bx, by, bw, bh);
+
+          // 3レーン分の純白超極太コア
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.96 * env})`;
+          ctx.shadowColor = '#fde047';
+          ctx.shadowBlur = 34;
+          for (let i = 0; i < 3; i++) {
+            const laneC = cellCenter(isVert ? i : 1, isVert ? 1 : i);
+            const coreW = layout.cell * 0.64 * pulse * env;
+            if (isVert) ctx.fillRect(laneC.x - coreW / 2, 0, coreW, layout.h);
+            else ctx.fillRect(0, laneC.y - coreW / 2, layout.w, coreW);
+          }
+
+          // 高速エネルギー奔流ストリーク
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 16;
+          for (let k = 0; k < 12; k++) {
+            const laneOffset = ((k / 11) - 0.5) * (beamSpan * 0.82);
+            const streamLen = 110 + (k % 3) * 70;
+            const travel = ((time * (260 + (k % 4) * 55) + k * 173) % ((isVert ? layout.h : layout.w) + streamLen)) - streamLen;
+            const dirForward = (sb.side === 'top' || sb.side === 'left');
+            const pos = dirForward ? travel : ((isVert ? layout.h : layout.w) - travel);
+            ctx.strokeStyle = k % 3 === 0 ? `rgba(56, 189, 248, ${0.9 * env})` : `rgba(255, 255, 255, ${0.85 * env})`;
+            ctx.lineWidth = k % 3 === 0 ? 5 : 3;
+            ctx.beginPath();
+            if (isVert) {
+              const lx = layout.gx + layout.gridSize / 2 + laneOffset;
+              ctx.moveTo(lx, pos);
+              ctx.lineTo(lx, pos + (dirForward ? streamLen : -streamLen));
+            } else {
+              const ly = layout.gy + layout.gridSize / 2 + laneOffset;
+              ctx.moveTo(pos, ly);
+              ctx.lineTo(pos + (dirForward ? streamLen : -streamLen), ly);
+            }
+            ctx.stroke();
+          }
+
+          // ジグザグ電撃アーク（2本）
+          ctx.strokeStyle = `rgba(125, 211, 252, ${0.92 * env})`;
+          ctx.lineWidth = 3.5;
+          for (const sideSign of [-1, 1]) {
+            ctx.beginPath();
+            const steps = 16;
+            for (let s = 0; s <= steps; s++) {
+              const frac = s / steps;
+              const jitter = (Math.sin(time * 20 + s * 2.1 + sideSign) * 18) + (Math.random() - 0.5) * 10;
+              if (isVert) {
+                const ax = layout.gx + layout.gridSize / 2 + sideSign * (beamSpan * 0.36) + jitter;
+                const ay = frac * layout.h;
+                if (s === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+              } else {
+                const ax = frac * layout.w;
+                const ay = layout.gy + layout.gridSize / 2 + sideSign * (beamSpan * 0.36) + jitter;
+                if (s === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+              }
+            }
+            ctx.stroke();
+          }
+
+          // 高出力ショックリング
+          ctx.strokeStyle = `rgba(255, 255, 255, ${0.72 * env})`;
+          ctx.lineWidth = 4;
+          for (let r = 0; r < 4; r++) {
+            const prog = ((time * 1.9 + r * 0.25) % 1);
+            const span = isVert ? layout.h : layout.w;
+            const dirForward = (sb.side === 'top' || sb.side === 'left');
+            const pPos = dirForward ? prog * span : (1 - prog) * span;
+            ctx.beginPath();
+            if (isVert) {
+              ctx.ellipse(layout.gx + layout.gridSize / 2, pPos, beamSpan * 0.45, 14, 0, 0, Math.PI * 2);
+            } else {
+              ctx.ellipse(pPos, layout.gy + layout.gridSize / 2, 14, beamSpan * 0.45, 0, 0, Math.PI * 2);
+            }
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // ボス発射口マズルフラッシュ
+          ctx.save();
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * env})`;
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 40;
+          ctx.beginPath();
+          ctx.arc(bossPos.x, bossPos.y, (34 + Math.sin(time * 18) * 9) * env, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // 岩石前面でのV字偏向エフェクト
+          ctx.save();
+          const hitDirX = sb.side === 'left' ? -1 : sb.side === 'right' ? 1 : 0;
+          const hitDirY = sb.side === 'top' ? -1 : sb.side === 'bottom' ? 1 : 0;
+          const hx = rockC.x + hitDirX * halfRock;
+          const hy = rockC.y + hitDirY * halfRock;
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.95 * env})`;
+          ctx.shadowColor = '#f97316';
+          ctx.shadowBlur = 22;
+          ctx.lineWidth = 8 * env;
+          ctx.lineCap = 'round';
+          const baseAng = Math.atan2(hitDirY, hitDirX);
+          for (const sign of [-1, 1]) {
+            const ang = baseAng + sign * (0.95 + Math.sin(time * 15) * 0.08);
+            const len = layout.cell * (0.95 + Math.sin(time * 18 + sign) * 0.2);
+            ctx.beginPath();
+            ctx.moveTo(hx, hy);
+            ctx.lineTo(hx + Math.cos(ang) * len, hy + Math.sin(ang) * len);
+            ctx.stroke();
+          }
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * env})`;
+          ctx.beginPath();
+          ctx.arc(hx, hy, (16 + Math.sin(time * 22) * 5) * env, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // 安全地帯の緑シールド強調
+          ctx.save();
+          for (const sc of sb.safeCells) {
+            const cx = layout.gx + sc.x * (layout.cell + layout.gap);
+            const cy = layout.gy + sc.y * (layout.cell + layout.gap);
+            roundRect(ctx, cx, cy, layout.cell, layout.cell, 11);
+            ctx.fillStyle = `rgba(6, 78, 59, ${0.58 * env})`; ctx.fill();
+            ctx.strokeStyle = '#34d399'; ctx.shadowColor = '#34d399'; ctx.shadowBlur = 16; ctx.lineWidth = 3.5; ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawSlashes() {
+        for (const sl of state.slashes) {
+          const a = Math.max(0, sl.t / sl.maxT);
+          const ease = Math.pow(a, 0.7);
+          const midX = (sl.x1 + sl.x2) / 2, midY = (sl.y1 + sl.y2) / 2;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = sl.colorGlow;
+          ctx.shadowColor = sl.colorGlow;
+          ctx.shadowBlur = 32;
+          ctx.globalAlpha = ease * 0.85;
+          ctx.lineWidth = sl.width * 1.25 * ease;
+          ctx.beginPath(); ctx.moveTo(sl.x1, sl.y1); ctx.lineTo(sl.x2, sl.y2); ctx.stroke();
+
+          ctx.strokeStyle = '#fef08a';
+          ctx.globalAlpha = ease * 0.9;
+          ctx.lineWidth = sl.width * 0.62 * ease;
+          ctx.beginPath(); ctx.moveTo(sl.x1, sl.y1); ctx.lineTo(sl.x2, sl.y2); ctx.stroke();
+
+          ctx.strokeStyle = sl.colorCore;
+          ctx.shadowColor = '#ffffff';
+          ctx.shadowBlur = 18;
+          ctx.globalAlpha = ease;
+          ctx.lineWidth = sl.width * 0.34 * ease;
+          ctx.beginPath(); ctx.moveTo(sl.x1, sl.y1); ctx.lineTo(sl.x2, sl.y2); ctx.stroke();
+
+          if (a > 0.35) {
+            const flareR = layout.cell * 0.52 * a;
+            ctx.lineWidth = 3 * a;
+            ctx.beginPath();
+            ctx.moveTo(midX - flareR, midY); ctx.lineTo(midX + flareR, midY);
+            ctx.moveTo(midX, midY - flareR); ctx.lineTo(midX, midY + flareR);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawLightningBolts() {
+        for (const lb of state.lightningBolts) {
+          const a = Math.max(0, lb.t / lb.maxT);
+          ctx.save();
+          const colW = layout.cell * 0.55 * a;
+          const colGrad = ctx.createLinearGradient(lb.x - colW, 0, lb.x + colW, 0);
+          colGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+          colGrad.addColorStop(0.5, `rgba(254, 240, 138, ${0.42 * a})`);
+          colGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = colGrad;
+          ctx.fillRect(lb.x - colW, 0, colW * 2, lb.y + 10);
+
+          const pts = [
+            [lb.x, 0],
+            [lb.x - 18, lb.y * 0.25],
+            [lb.x + 20, lb.y * 0.52],
+            [lb.x - 12, lb.y * 0.78],
+            [lb.x, lb.y]
+          ];
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.strokeStyle = `rgba(253, 224, 71, ${a})`;
+          ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 24;
+          ctx.lineWidth = 10 * a;
+          ctx.beginPath();
+          pts.forEach(([px, py], i) => i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py));
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 255, 255, ${a})`;
+          ctx.lineWidth = 4 * a;
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(125, 211, 252, ${a * 0.9})`;
+          ctx.lineWidth = 3 * a;
+          ctx.beginPath();
+          ctx.moveTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[1][0] - 28, pts[1][1] + 42);
+          ctx.moveTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[2][0] + 30, pts[2][1] + 48);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${a})`;
+          ctx.beginPath(); ctx.arc(lb.x, lb.y, 18 * a, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawShockwaves() {
+        for (const sw of state.shockwaves) {
+          const prog = 1 - sw.t / sw.maxT;
+          ctx.save();
+          ctx.strokeStyle = sw.color;
+          ctx.shadowColor = sw.color;
+          ctx.shadowBlur = 14;
+          ctx.globalAlpha = Math.max(0, 1 - prog);
+          ctx.lineWidth = sw.width * (1 - prog * 0.6);
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.maxR * prog, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawParticles() {
+        for (const pt of state.particles) {
+          const a = Math.max(0, pt.t / pt.maxT);
+          ctx.save();
+          ctx.globalAlpha = a;
+          if (pt.streak) {
+            ctx.strokeStyle = pt.color;
+            ctx.shadowColor = pt.color;
+            ctx.shadowBlur = 10;
+            ctx.lineWidth = pt.size * 0.85;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(pt.x, pt.y);
+            ctx.lineTo(pt.x - pt.vx * 0.042, pt.y - pt.vy * 0.042);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawFloats() {
+        for (const f of state.floats) {
+          const a = Math.max(0, Math.min(1, f.t / (f.maxT * 0.5)));
+          ctx.save();
+          ctx.globalAlpha = a;
+          ctx.font = `900 ${f.size}px "Chakra Petch", "Noto Sans JP", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+          ctx.strokeText(f.text, f.x, f.y);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x, f.y);
+          ctx.restore();
+        }
+      }
+
+      function drawImpactFrame() {
+        if (state.impactFlashT <= 0) return;
+        const a = state.impactFlashT / 0.16;
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 255, 255, ${a * 0.34})`;
+        ctx.fillRect(0, 0, layout.w, layout.h);
+
+        const maxR = Math.hypot(layout.w, layout.h);
+        for (let i = 0; i < 36; i++) {
+          const ang = (Math.PI * 2 * i) / 36;
+          ctx.strokeStyle = i % 3 === 0
+            ? `rgba(253, 224, 71, ${a * 0.78})`
+            : i % 3 === 1
+              ? `rgba(56, 189, 248, ${a * 0.72})`
+              : `rgba(255, 255, 255, ${a * 0.85})`;
+          ctx.lineWidth = i % 2 === 0 ? 3.5 : 2;
+          ctx.beginPath();
+          ctx.moveTo(state.impactX + Math.cos(ang) * 70, state.impactY + Math.sin(ang) * 70);
+          ctx.lineTo(state.impactX + Math.cos(ang) * maxR, state.impactY + Math.sin(ang) * maxR);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function render() {
+        ctx.save();
+        if (state.shakeT > 0) {
+          const s = state.shakeMag * Math.min(1, state.shakeT * 5);
+          const ox = (Math.random() - 0.5) * 2 * s + state.shakeDx * 0.3;
+          const oy = (Math.random() - 0.5) * 2 * s + state.shakeDy * 0.3;
+          ctx.translate(ox, oy);
+        }
+
+        drawArenaBackground();
+        drawGridBase();
+
+        if (state.mode === 'playing') {
+          drawWarnings();
+          drawTrapsAndBombs();
+          drawStaggerGuides();
+          drawRockPillar();
+          drawMonsters();
+          drawPlayer();
+          drawEnemies();
+          drawSolarBlast();
+          drawSlashes();
+          drawLightningBolts();
+        }
+
+        drawShockwaves();
+        drawParticles();
+        drawFloats();
+        drawImpactFrame();
+
+        // プレイヤー敗北時の暗転ビネット演出
+        if (state.mode === 'playing' && state.player.defeated) {
+          const pProg = Math.min(1, 1 - state.player.defeatT / state.player.maxDefeatT);
+          const vig = ctx.createRadialGradient(
+            state.player.x, state.player.y, 35,
+            state.player.x, state.player.y, Math.max(layout.w, layout.h) * 0.72
+          );
+          vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          vig.addColorStop(1, `rgba(15, 5, 12, ${pProg * 0.72})`);
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, layout.w, layout.h);
+        }
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 15. 入力処理（PC: WASD/矢印キー、スマホ: 1スワイプ1マス制御）
+      // ============================================================
+      window.addEventListener('keydown', (e) => {
+        if (state.mode !== 'playing') return;
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') { e.preventDefault(); tryMove(0, -1); }
+        else if (k === 's' || k === 'arrowdown') { e.preventDefault(); tryMove(0, 1); }
+        else if (k === 'a' || k === 'arrowleft') { e.preventDefault(); tryMove(-1, 0); }
+        else if (k === 'd' || k === 'arrowright') { e.preventDefault(); tryMove(1, 0); }
+      });
+
+      let touchActive = false;
+      let touchStartX = 0;
+      let touchStartY = 0;
+      const SWIPE_THRESHOLD = 28;
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (state.mode !== 'playing' || !e.touches.length) return;
+        sfx.init();
+        touchActive = true;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (!touchActive || state.mode !== 'playing' || !e.touches.length) return;
+        e.preventDefault();
+        const curX = e.touches[0].clientX;
+        const curY = e.touches[0].clientY;
+        const dx = curX - touchStartX;
+        const dy = curY - touchStartY;
+
+        // 移動直後の極小ロックアウト中は残余スワイプをリセットして1スワイプ2マス移動を防止
+        if (state.player.moveLockT > 0) {
+          touchStartX = curX;
+          touchStartY = curY;
+          return;
+        }
+
+        if (Math.hypot(dx, dy) >= SWIPE_THRESHOLD) {
+          if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 1 : -1, 0);
+          else tryMove(0, dy > 0 ? 1 : -1);
+          touchStartX = curX;
+          touchStartY = curY;
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchend', () => {
+        touchActive = false;
+      }, { passive: true });
+
+      // ============================================================
+      // 16. タイトル画面・ステージセレクト構築
+      // ============================================================
+      function buildStageSelect() {
+        const grid = document.getElementById('stageGrid');
+        grid.innerHTML = '';
+        document.getElementById('clearCountBadge').textContent = `CLEAR: ${clearedStages.size} / ${STAGES.length}`;
+        const bestBadge = document.getElementById('endlessBestBadge');
+        if (bestBadge) {
+          bestBadge.textContent = `BEST: WAVE ${endlessBest.wave} / ${endlessBest.score}`;
+        }
+
+        STAGES.forEach((st, idx) => {
+          const cleared = clearedStages.has(st.id);
+          const btn = document.createElement('button');
+          btn.className = 'stage-card rounded-2xl p-2.5 text-left flex flex-col justify-between gap-1';
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] font-black tracking-wider px-1.5 py-0.5 rounded" style="background:${st.accent}28;color:${st.accent}">ST ${st.id}</span>
+              ${cleared ? '<span class="text-[11px] font-black text-emerald-400">★ CLEAR</span>' : ''}
+            </div>
+            <div class="text-xs sm:text-sm font-black text-white leading-tight mt-0.5">${st.name}</div>
+            <div class="text-[10px] font-bold text-cyan-300 leading-tight">${st.tag}</div>
+            <div class="text-[10px] text-slate-400 leading-tight">${st.desc}</div>
+          `;
+          btn.onclick = () => startStage(idx);
+          grid.appendChild(btn);
+        });
+      }
+
+      function openTitle() {
+        clearTimeouts();
+        state.mode = 'title';
+        hudLayer.classList.add('hidden');
+        document.getElementById('resultOverlay').classList.add('hidden');
+        document.getElementById('titleOverlay').classList.remove('hidden');
+        buildStageSelect();
+      }
+
+      document.getElementById('btnQuickStart').onclick = () => startStage(0);
+      document.getElementById('btnEndlessStart').onclick = () => startEndless();
+      document.getElementById('btnBackMenu').onclick = openTitle;
+      document.getElementById('btnResultMenu').onclick = openTitle;
+      document.getElementById('btnResultRetry').onclick = () => state.isEndless ? startEndless() : startStage(state.stageIdx);
+      document.getElementById('btnMute').onclick = (e) => {
+        sfx.init();
+        sfx.muted = !sfx.muted;
+        e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊';
+      };
+
+      // ============================================================
+      // 17. アニメーションループ起動
+      // ============================================================
+      let lastTs = 0;
+      function gameLoop(ts) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+        try {
+          update(dt);
+          render();
+        } catch (err) {
+          console.error('Game loop error:', err);
+        }
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.onload = function () {
+        resizeCanvas();
+        buildStageSelect();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
